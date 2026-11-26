@@ -29,7 +29,7 @@ interface ProfileSourceInsert {
   readonly sourceType: 'pdf' | 'markdown' | 'plain_text';
   readonly originalFilename: string;
   readonly originalAbsolutePath: string;
-  readonly storedPath?: string;
+  readonly storedPath: string;
   readonly mimeType: string;
   readonly fileSize: number;
   readonly sha256: string;
@@ -82,7 +82,7 @@ export class ProfileSourceRepository {
       sourceType: input.sourceType,
       originalFilename: input.originalFilename,
       originalAbsolutePath: input.originalAbsolutePath,
-      storedPath: input.storedPath ?? '',
+      storedPath: input.storedPath,
       mimeType: input.mimeType,
       fileSize: input.fileSize,
       sha256: input.sha256,
