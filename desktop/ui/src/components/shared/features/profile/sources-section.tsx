@@ -167,7 +167,7 @@ export function SourcesSection({ disabled, addTriggerRef }: SourcesSectionProps)
     mutationFn: (paths: string[]) => api.importSources(paths),
     onSuccess: (response) => {
       void queryClient.invalidateQueries({ queryKey: ['profile-sources'] });
-      const failed = response.counts.failed + response.failedSourcePaths.length;
+      const failed = response.counts.failed;
       if (failed > 0) {
         const ok = response.counts.total - failed;
         const total = response.counts.total;

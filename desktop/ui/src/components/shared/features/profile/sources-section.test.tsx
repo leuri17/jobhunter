@@ -225,6 +225,28 @@ describe('SourcesSection failed-import guidance (#267)', () => {
     });
   });
 
+  it('counts a file that could not be read once, as the sidecar reports it', async () => {
+    vi.mocked(api.listSources).mockResolvedValue({ schemaVersion: 1, sources: [] });
+    vi.mocked(api.importSources).mockResolvedValue({
+      schemaVersion: 1,
+      status: 'failure',
+      counts: { total: 1, extracted: 0, failed: 1, reused: 0 },
+      sources: [],
+      failedSourcePaths: ['/a/image-only.pdf'],
+    });
+    const { open } = await import('@tauri-apps/plugin-dialog');
+    vi.mocked(open).mockResolvedValue('/a/image-only.pdf');
+    renderSection();
+    fireEvent.click(screen.getByRole('button', { name: /add a source file/i }));
+
+    await waitFor(() => expect(toast.add).toHaveBeenCalledTimes(1));
+    expect(toast.add).toHaveBeenCalledWith({
+      title:
+        'Imported 0 of 1 file(s). 1 could not be read. Remove it from the list, then try a different file.',
+      type: 'warning',
+    });
+  });
+
   it('labels a failed source instead of printing its raw status', async () => {
     const meta = await renderSourceRow({ textExtractionStatus: 'failed' });
     expect(meta.textContent).toBe(`${META} · Text extraction failed`);
