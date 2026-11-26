@@ -294,4 +294,18 @@ describe('SourcesSection failed-import guidance (#267)', () => {
     const reason = await screen.findByText('PDF text extraction failed: Unexpected end of file');
     expect(meta.parentElement?.contains(reason)).toBe(true);
   });
+
+  it.each([
+    ['empty_pdf', 'The file is empty.'],
+    ['encrypted_pdf', 'This PDF is password-protected. Use an unlocked copy.'],
+    ['malformed_pdf', 'This file could not be read as a PDF. It may be damaged.'],
+  ])('explains a source the PDF extractor rejected with %s', async (message, sentence) => {
+    const meta = await renderSourceRow({
+      textExtractionStatus: 'failed',
+      textExtractionMessage: message,
+    });
+    const reason = await screen.findByText(sentence);
+    expect(meta.parentElement?.contains(reason)).toBe(true);
+    expect(screen.queryByText(message)).toBeNull();
+  });
 });

@@ -42,6 +42,9 @@ const EXTRACTION_STATUS_LABELS: Record<ProfileSourceRow['textExtractionStatus'],
 const EXTRACTION_FAILURE_REASONS: Record<string, string> = {
   ocr_required: 'This PDF has no selectable text. Use a file with a text layer.',
   profile_source_storage_error: 'The file could not be saved to your library.',
+  empty_pdf: 'The file is empty.',
+  encrypted_pdf: 'This PDF is password-protected. Use an unlocked copy.',
+  malformed_pdf: 'This file could not be read as a PDF. It may be damaged.',
 };
 
 function failureReason(row: ProfileSourceRow): string | null {
