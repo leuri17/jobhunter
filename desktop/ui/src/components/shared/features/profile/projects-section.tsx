@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { Project } from '@/lib/types';
-import { ArrayEntryRow } from './array-entry-row';
+import { ArrayEntryGroup, ArrayEntryRow } from './array-entry-row';
 import { ChipListEditor } from './chip-list-editor';
 
 export function emptyProject(): Project {
@@ -42,15 +42,17 @@ export function ProjectsSection({ form }: { form: ProfileFormApi }) {
                   No projects yet. Add an entry or run extraction.
                 </p>
               ) : null}
-              {field.state.value.map((project, i) => (
-                <ProjectEntry
-                  key={project.id}
-                  form={form}
-                  index={i}
-                  autoFocus={project.id === focusId}
-                  onRemove={() => field.removeValue(i)}
-                />
-              ))}
+              <ArrayEntryGroup>
+                {field.state.value.map((project, i) => (
+                  <ProjectEntry
+                    key={project.id}
+                    form={form}
+                    index={i}
+                    autoFocus={project.id === focusId}
+                    onRemove={() => field.removeValue(i)}
+                  />
+                ))}
+              </ArrayEntryGroup>
               <Button
                 type="button"
                 variant="outline"

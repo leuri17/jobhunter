@@ -13,7 +13,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { Language, ProfessionalProfile } from '@/lib/types';
-import { ArrayEntryRow } from './array-entry-row';
+import { ArrayEntryGroup, ArrayEntryRow } from './array-entry-row';
 import type { ProfileFormApi } from './profile-form-validator';
 
 const LEVEL_LABELS: Record<Exclude<Language['level'], null>, string> = {
@@ -96,75 +96,77 @@ function LanguagesSectionBody({
                 No languages yet. Add an entry or run extraction.
               </p>
             ) : (
-              visibleIndices.map((actualIndex) => {
-                const languageId = profile.languages[actualIndex]?.id ?? String(actualIndex);
-                return (
-                  <form.Field key={languageId} name={`languages[${actualIndex}]`}>
-                    {(entry) => {
-                      const language = entry.state.value;
-                      return (
-                        <ArrayEntryRow
-                          title={language.name || 'New language'}
-                          meta={language.level ?? '—'}
-                          hasError={entry.state.meta.isTouched && !entry.state.meta.isValid}
-                          onRemove={() => field.removeValue(actualIndex)}
-                          removeLabel={`Remove ${language.name || 'language'}`}
-                          defaultOpen={language.id === lastAddedId}
-                        >
-                          <form.Field name={`languages[${actualIndex}].name`}>
-                            {(leaf) => (
-                              <div className="sm:col-span-6">
-                                <Field>
-                                  <Label htmlFor={leaf.name}>Language</Label>
-                                  <Input
-                                    id={leaf.name}
-                                    value={leaf.state.value}
-                                    autoFocus={language.id === lastAddedId}
-                                    onChange={(e) => leaf.handleChange(e.target.value)}
-                                    onBlur={leaf.handleBlur}
-                                  />
-                                  <FieldError errors={leaf.state.meta.errors} />
-                                </Field>
-                              </div>
-                            )}
-                          </form.Field>
+              <ArrayEntryGroup>
+                {visibleIndices.map((actualIndex) => {
+                  const languageId = profile.languages[actualIndex]?.id ?? String(actualIndex);
+                  return (
+                    <form.Field key={languageId} name={`languages[${actualIndex}]`}>
+                      {(entry) => {
+                        const language = entry.state.value;
+                        return (
+                          <ArrayEntryRow
+                            title={language.name || 'New language'}
+                            meta={language.level ?? '—'}
+                            hasError={entry.state.meta.isTouched && !entry.state.meta.isValid}
+                            onRemove={() => field.removeValue(actualIndex)}
+                            removeLabel={`Remove ${language.name || 'language'}`}
+                            defaultOpen={language.id === lastAddedId}
+                          >
+                            <form.Field name={`languages[${actualIndex}].name`}>
+                              {(leaf) => (
+                                <div className="sm:col-span-6">
+                                  <Field>
+                                    <Label htmlFor={leaf.name}>Language</Label>
+                                    <Input
+                                      id={leaf.name}
+                                      value={leaf.state.value}
+                                      autoFocus={language.id === lastAddedId}
+                                      onChange={(e) => leaf.handleChange(e.target.value)}
+                                      onBlur={leaf.handleBlur}
+                                    />
+                                    <FieldError errors={leaf.state.meta.errors} />
+                                  </Field>
+                                </div>
+                              )}
+                            </form.Field>
 
-                          <form.Field name={`languages[${actualIndex}].level`}>
-                            {(leaf) => (
-                              <div className="sm:col-span-6">
-                                <Field>
-                                  <Label htmlFor={leaf.name}>Level</Label>
-                                  <Select
-                                    value={leaf.state.value ?? ''}
-                                    onValueChange={(value) =>
-                                      leaf.handleChange(
-                                        value === '' ? null : (value as Language['level']),
-                                      )
-                                    }
-                                  >
-                                    <SelectTrigger id={leaf.name} className="w-full">
-                                      <SelectValue placeholder="Level" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      <SelectItem value="">—</SelectItem>
-                                      {LANGUAGE_LEVELS.map((level) => (
-                                        <SelectItem key={level} value={level}>
-                                          {LEVEL_LABELS[level]}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                  <FieldError errors={leaf.state.meta.errors} />
-                                </Field>
-                              </div>
-                            )}
-                          </form.Field>
-                        </ArrayEntryRow>
-                      );
-                    }}
-                  </form.Field>
-                );
-              })
+                            <form.Field name={`languages[${actualIndex}].level`}>
+                              {(leaf) => (
+                                <div className="sm:col-span-6">
+                                  <Field>
+                                    <Label htmlFor={leaf.name}>Level</Label>
+                                    <Select
+                                      value={leaf.state.value ?? ''}
+                                      onValueChange={(value) =>
+                                        leaf.handleChange(
+                                          value === '' ? null : (value as Language['level']),
+                                        )
+                                      }
+                                    >
+                                      <SelectTrigger id={leaf.name} className="w-full">
+                                        <SelectValue placeholder="Level" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="">—</SelectItem>
+                                        {LANGUAGE_LEVELS.map((level) => (
+                                          <SelectItem key={level} value={level}>
+                                            {LEVEL_LABELS[level]}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                    <FieldError errors={leaf.state.meta.errors} />
+                                  </Field>
+                                </div>
+                              )}
+                            </form.Field>
+                          </ArrayEntryRow>
+                        );
+                      }}
+                    </form.Field>
+                  );
+                })}
+              </ArrayEntryGroup>
             )}
 
             <Button
