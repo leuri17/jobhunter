@@ -48,7 +48,7 @@ function RouteComponent() {
         resetToBaseline();
 
         toast.add({
-          title: 'Search configuration updated successfully',
+          title: 'Settings saved',
           type: 'success',
         });
       } catch (err: unknown) {
