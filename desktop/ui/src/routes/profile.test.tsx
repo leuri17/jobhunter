@@ -264,6 +264,39 @@ describe('ProfilePage first run', () => {
     expect(screen.queryByText('Get started')).toBeNull();
   });
 
+  it('shows an error instead of the getting-started card when the sources list fails to load', async () => {
+    let finishRetry: (response: Awaited<ReturnType<typeof api.listSources>>) => void = () => {};
+    vi.mocked(api.listSources)
+      .mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            finishRetry = resolve;
+          }),
+      )
+      .mockRejectedValueOnce(
+        new ApiError(502, 'sidecar_unreachable', 'The JobHunter sidecar is not responding.'),
+      );
+    renderPage();
+    expect(await screen.findByText("Couldn't load your sources")).toBeDefined();
+    expect(
+      screen.getByText(
+        "The list of source documents didn't load, so JobHunter can't tell whether your library is empty.",
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText('Get started')).toBeNull();
+
+    const retryButton = screen.getByRole('button', { name: 'Try again' });
+    fireEvent.click(retryButton);
+    await waitFor(() => expect(api.listSources).toHaveBeenCalledTimes(2));
+    expect(screen.getByText("Couldn't load your sources")).toBeDefined();
+    expect(screen.queryByText('Get started')).toBeNull();
+    expect((retryButton as HTMLButtonElement).disabled).toBe(true);
+
+    finishRetry({ schemaVersion: 1, sources: [] });
+    await screen.findByText('Get started');
+    expect(screen.queryByText("Couldn't load your sources")).toBeNull();
+  });
+
   it('lists rejected versions in the history tab after rejecting the only version', async () => {
     vi.mocked(api.listProfiles).mockResolvedValue({
       schemaVersion: 1,
