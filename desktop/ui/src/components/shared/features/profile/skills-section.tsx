@@ -39,63 +39,82 @@ export function emptySkill(): Skill {
 }
 
 export function SkillsSection({ form }: { form: ProfileFormApi }) {
+  const [filter, setFilter] = useState('');
+
+  const query = filter.trim().toLowerCase();
+
   return (
-    <>
-      <CardHeader>
-        <CardTitle>Skills</CardTitle>
-        <CardDescription>
-          Every skill reconciled from your sources, with category and proficiency.
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <form.Subscribe selector={(s) => s.values}>
-          {(values) => <SkillsSectionBody form={form} profile={values as ProfessionalProfile} />}
-        </form.Subscribe>
-      </CardContent>
-    </>
+    <form.Subscribe selector={(s) => s.values}>
+      {(values) => {
+        const profile = values as ProfessionalProfile;
+        const visibleIndices = profile.skills
+          .map((_, index) => index)
+          .filter((index) => {
+            if (query === '') {
+              return true;
+            }
+            const skill = profile.skills[index];
+            if (!skill) {
+              return false;
+            }
+            return (
+              skill.name.toLowerCase().includes(query) ||
+              categoryLabel(skill.category).toLowerCase().includes(query)
+            );
+          });
+        const visibleCount = visibleIndices.length;
+
+        return (
+          <>
+            <CardHeader>
+              <div className="flex items-baseline gap-2">
+                <CardTitle>Skills</CardTitle>
+                <span className="text-sm text-muted-foreground">
+                  {visibleCount === 1 ? '1 skill' : `${visibleCount} skills`}
+                </span>
+              </div>
+              <CardDescription>
+                Every skill reconciled from your sources, with category and proficiency.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <SkillsSectionBody
+                form={form}
+                profile={profile}
+                filter={filter}
+                onFilterChange={setFilter}
+                visibleIndices={visibleIndices}
+              />
+            </CardContent>
+          </>
+        );
+      }}
+    </form.Subscribe>
   );
 }
 
 function SkillsSectionBody({
   form,
   profile,
+  filter,
+  onFilterChange,
+  visibleIndices,
 }: {
   form: ProfileFormApi;
   profile: ProfessionalProfile;
+  filter: string;
+  onFilterChange: (value: string) => void;
+  visibleIndices: number[];
 }) {
-  const [filter, setFilter] = useState('');
   const [lastAddedId, setLastAddedId] = useState<string | null>(null);
-
-  const query = filter.trim().toLowerCase();
-  const visibleIndices = profile.skills
-    .map((_, index) => index)
-    .filter((index) => {
-      if (query === '') {
-        return true;
-      }
-      const skill = profile.skills[index];
-      if (!skill) {
-        return false;
-      }
-      return (
-        skill.name.toLowerCase().includes(query) ||
-        categoryLabel(skill.category).toLowerCase().includes(query)
-      );
-    });
-  const visibleCount = visibleIndices.length;
 
   return (
     <>
-      <div className="flex items-center gap-2">
-        <Input
-          placeholder="Filter skills…"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-        <span className="text-xs text-muted-foreground">
-          {visibleCount === 1 ? '1 skill' : `${visibleCount} skills`}
-        </span>
-      </div>
+      <Input
+        placeholder="Filter skills…"
+        value={filter}
+        onChange={(e) => onFilterChange(e.target.value)}
+      />
 
       <form.Field name="skills" mode="array">
         {(field) => (

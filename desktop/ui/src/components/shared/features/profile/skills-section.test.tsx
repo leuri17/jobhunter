@@ -5,7 +5,7 @@ import { useProfileForm } from './profile-form-validator';
 import { SkillsSection } from './skills-section';
 import { LanguagesSection } from './languages-section';
 import { makeProfile } from './test-fixtures';
-import type { ProfessionalProfile, Skill } from '@/lib/types';
+import type { Language, ProfessionalProfile, Skill } from '@/lib/types';
 
 afterEach(cleanup);
 
@@ -19,6 +19,16 @@ function makeSkill(name: string, category: Skill['category']): Skill {
     yearsOfExperience: null,
     lastUsedAt: null,
     evidence: [],
+  };
+}
+
+function makeLanguage(name: string): Language {
+  return {
+    id: crypto.randomUUID(),
+    name,
+    normalizedName: name.toLowerCase(),
+    level: null,
+    sourceReferences: [],
   };
 }
 
@@ -95,5 +105,22 @@ describe('LanguagesSection', () => {
     await waitFor(() => {
       expect(latest?.languages.length).toBe(1);
     });
+  });
+});
+
+describe('section counters', () => {
+  it('renders the count in the section header, not beside the filter input', () => {
+    const profile = makeProfile();
+    profile.skills = [makeSkill('React', 'framework'), makeSkill('PostgreSQL', 'database')];
+    profile.languages = [makeLanguage('English'), makeLanguage('French'), makeLanguage('German')];
+    render(<Harness profile={profile} onChange={() => {}} />);
+
+    const skillsHeader = screen.getByText('Skills').closest('[data-slot="card-header"]');
+    expect(skillsHeader?.contains(screen.getByText('2 skills'))).toBe(true);
+    expect(skillsHeader?.contains(screen.getByPlaceholderText('Filter skills…'))).toBe(false);
+
+    const languagesHeader = screen.getByText('Languages').closest('[data-slot="card-header"]');
+    expect(languagesHeader?.contains(screen.getByText('3 languages'))).toBe(true);
+    expect(languagesHeader?.contains(screen.getByPlaceholderText('Filter languages…'))).toBe(false);
   });
 });
