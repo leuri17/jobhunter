@@ -282,7 +282,7 @@ function SkillsSectionBody({
                 const next = emptySkill();
                 field.pushValue(next);
                 setLastAddedId(next.id);
-                setFilter('');
+                onFilterChange('');
               }}
             >
               Add skill
