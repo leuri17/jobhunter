@@ -30,12 +30,16 @@ export function ChipListEditor({
       {values.length > 0 && (
         <div className="flex flex-wrap gap-1.5">
           {values.map((value) => (
-            <Badge key={value} variant="outline" className="rounded-full px-2.5 py-1 text-xs">
+            <Badge
+              key={value}
+              variant="outline"
+              className="h-auto max-w-full items-start whitespace-normal wrap-anywhere px-2.5 py-px text-xs"
+            >
               {value}
               <button
                 type="button"
                 aria-label={removeLabel(value)}
-                className="ml-1.5 text-muted-foreground hover:text-foreground"
+                className="ml-1.5 shrink-0 text-muted-foreground hover:text-foreground"
                 onClick={() => onChange(values.filter((v) => v !== value))}
               >
                 ✕

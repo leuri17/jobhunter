@@ -103,3 +103,62 @@ test('rejecting a draft from version history invalidates the profiles query', as
     .poll(() => profileGets.length, { timeout: 5_000 })
     .toBeGreaterThan(profileGetsBefore);
 });
+
+test('a long responsibility wraps inside its card and can still be removed (#290)', async ({
+  page,
+}) => {
+  const sentence =
+    'Led the migration of the monolithic payments platform to a service-based architecture across four teams, and kept every release on schedule while traffic doubled.';
+  const longWord = 'w'.repeat(120);
+  const values = [sentence, longWord];
+
+  await page.goto('/profile');
+  await page.getByRole('tab', { name: /experience/i }).click();
+  await page.getByRole('button', { name: 'Add experience' }).click();
+
+  const input = page.getByPlaceholder('Add a responsibility…');
+  for (const value of values) {
+    await input.fill(value);
+    await input.press('Enter');
+  }
+
+  const removeButton = (value: string) => page.getByRole('button', { name: `Remove ${value}` });
+
+  for (const value of values) {
+    const layout = await removeButton(value)
+      .locator('..')
+      .evaluate((chip) => {
+        const textNode = [...chip.childNodes].find((n) => n.nodeType === Node.TEXT_NODE)!;
+        const range = document.createRange();
+        range.selectNodeContents(textNode);
+        const edges = (node: Element) => {
+          const { left, right } = node.getBoundingClientRect();
+          return { left, right };
+        };
+        const list = chip.parentElement!;
+        return {
+          chip: edges(chip),
+          card: edges(chip.closest('[data-slot="card"]')!),
+          button: edges(chip.querySelector('button')!),
+          listScrollWidth: list.scrollWidth,
+          listClientWidth: list.clientWidth,
+          lines: [...range.getClientRects()].map(({ left, right }) => ({ left, right })),
+        };
+      });
+
+    expect(layout.listScrollWidth).toBeLessThanOrEqual(layout.listClientWidth);
+    expect(layout.chip.right).toBeLessThanOrEqual(layout.card.right);
+    expect(layout.button.right).toBeLessThanOrEqual(layout.chip.right);
+    expect(layout.lines.length).toBeGreaterThan(1);
+    expect(new Set(layout.lines.map((line) => Math.round(line.left))).size).toBe(1);
+  }
+
+  await removeButton(sentence).click();
+  await expect(removeButton(sentence)).toHaveCount(0);
+
+  await input.focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(removeButton(longWord)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(removeButton(longWord)).toHaveCount(0);
+});

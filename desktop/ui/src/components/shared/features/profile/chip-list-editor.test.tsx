@@ -54,4 +54,27 @@ describe('ChipListEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove React' }));
     expect(onChange).toHaveBeenCalledWith(['Rust']);
   });
+
+  it('lets a long value wrap inside its chip instead of overflowing (#290)', () => {
+    const longValue = 'r'.repeat(200);
+    render(
+      <ChipListEditor
+        values={['React', longValue]}
+        onChange={() => {}}
+        addPlaceholder="Add…"
+        removeLabel={(v) => `Remove ${v}`}
+      />,
+    );
+    const chip = screen.getByText(longValue);
+    expect(chip.textContent).toContain(longValue);
+    const classes = chip.className.split(/\s+/);
+    expect(classes).toEqual(
+      expect.arrayContaining(['h-auto', 'max-w-full', 'whitespace-normal', 'wrap-anywhere']),
+    );
+    expect(classes).not.toContain('h-5');
+    expect(classes).not.toContain('whitespace-nowrap');
+    expect(chip.querySelector('button')).toBe(
+      screen.getByRole('button', { name: `Remove ${longValue}` }),
+    );
+  });
 });
