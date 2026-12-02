@@ -73,7 +73,7 @@ export function LanguagesSection({ form }: { form: ProfileFormApi }) {
                 form={form}
                 profile={profile}
                 filter={filter}
-                onFilterChange={setFilter}
+                setFilter={setFilter}
                 visibleIndices={visibleIndices}
               />
             </CardContent>
@@ -88,13 +88,13 @@ function LanguagesSectionBody({
   form,
   profile,
   filter,
-  onFilterChange,
+  setFilter,
   visibleIndices,
 }: {
   form: ProfileFormApi;
   profile: ProfessionalProfile;
   filter: string;
-  onFilterChange: (value: string) => void;
+  setFilter: (value: string) => void;
   visibleIndices: number[];
 }) {
   const [lastAddedId, setLastAddedId] = useState<string | null>(null);
@@ -104,7 +104,7 @@ function LanguagesSectionBody({
       <Input
         placeholder="Filter languages…"
         value={filter}
-        onChange={(e) => onFilterChange(e.target.value)}
+        onChange={(e) => setFilter(e.target.value)}
       />
 
       <form.Field name="languages" mode="array">
