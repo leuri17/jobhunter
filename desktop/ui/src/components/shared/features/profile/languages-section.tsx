@@ -35,58 +35,77 @@ export function emptyLanguage(): Language {
 }
 
 export function LanguagesSection({ form }: { form: ProfileFormApi }) {
+  const [filter, setFilter] = useState('');
+
+  const query = filter.trim().toLowerCase();
+
   return (
-    <>
-      <CardHeader>
-        <CardTitle>Languages</CardTitle>
-        <CardDescription>Languages extracted from your sources.</CardDescription>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-3">
-        <form.Subscribe selector={(s) => s.values}>
-          {(values) => <LanguagesSectionBody form={form} profile={values as ProfessionalProfile} />}
-        </form.Subscribe>
-      </CardContent>
-    </>
+    <form.Subscribe selector={(s) => s.values}>
+      {(values) => {
+        const profile = values as ProfessionalProfile;
+        const visibleIndices = profile.languages
+          .map((_, index) => index)
+          .filter((index) => {
+            if (query === '') {
+              return true;
+            }
+            const language = profile.languages[index];
+            if (!language) {
+              return false;
+            }
+            return language.name.toLowerCase().includes(query);
+          });
+        const visibleCount = visibleIndices.length;
+
+        return (
+          <>
+            <CardHeader>
+              <div className="flex items-baseline gap-2">
+                <CardTitle>Languages</CardTitle>
+                <span className="text-sm text-muted-foreground">
+                  {visibleCount === 1 ? '1 language' : `${visibleCount} languages`}
+                </span>
+              </div>
+              <CardDescription>Languages extracted from your sources.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <LanguagesSectionBody
+                form={form}
+                profile={profile}
+                filter={filter}
+                setFilter={setFilter}
+                visibleIndices={visibleIndices}
+              />
+            </CardContent>
+          </>
+        );
+      }}
+    </form.Subscribe>
   );
 }
 
 function LanguagesSectionBody({
   form,
   profile,
+  filter,
+  setFilter,
+  visibleIndices,
 }: {
   form: ProfileFormApi;
   profile: ProfessionalProfile;
+  filter: string;
+  setFilter: (value: string) => void;
+  visibleIndices: number[];
 }) {
-  const [filter, setFilter] = useState('');
   const [lastAddedId, setLastAddedId] = useState<string | null>(null);
-
-  const query = filter.trim().toLowerCase();
-  const visibleIndices = profile.languages
-    .map((_, index) => index)
-    .filter((index) => {
-      if (query === '') {
-        return true;
-      }
-      const language = profile.languages[index];
-      if (!language) {
-        return false;
-      }
-      return language.name.toLowerCase().includes(query);
-    });
-  const visibleCount = visibleIndices.length;
 
   return (
     <>
-      <div className="flex items-center gap-2">
-        <Input
-          placeholder="Filter languages…"
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-        />
-        <span className="text-xs text-muted-foreground">
-          {visibleCount === 1 ? '1 language' : `${visibleCount} languages`}
-        </span>
-      </div>
+      <Input
+        placeholder="Filter languages…"
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+      />
 
       <form.Field name="languages" mode="array">
         {(field) => (
