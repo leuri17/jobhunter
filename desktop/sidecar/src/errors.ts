@@ -6,6 +6,55 @@ import { ApplicationError, ExitCode } from '@jobhunter/core/errors';
 // most clients).
 const CLIENT_CLOSED_REQUEST = 499;
 
+interface ClientError {
+  readonly statusCode: number;
+  readonly code: 'invalid_json_body' | 'empty_json_body' | 'invalid_request';
+  readonly message: string;
+  /** What the stderr line names: the error's own code, or its status when it has none. */
+  readonly reportedAs: string | number;
+}
+
+/**
+ * Classify a client error: anything but an `ApplicationError` that carries
+ * a 4xx `statusCode`, the way Fastify's body parser reports a body it
+ * cannot hand to a handler. Answered with the fixed copy returned here,
+ * never with the error's own message.
+ */
+function clientErrorFor(error: unknown): ClientError | undefined {
+  if (error instanceof ApplicationError || typeof error !== 'object' || error === null) {
+    return undefined;
+  }
+  const statusCode = 'statusCode' in error ? error.statusCode : undefined;
+  if (typeof statusCode !== 'number' || statusCode < 400 || statusCode > 499) {
+    return undefined;
+  }
+  const ownCode = 'code' in error && typeof error.code === 'string' ? error.code : undefined;
+  const reportedAs = ownCode ?? statusCode;
+  switch (ownCode) {
+    case 'FST_ERR_CTP_INVALID_JSON_BODY':
+      return {
+        statusCode: 400,
+        code: 'invalid_json_body',
+        message: 'Request body is not valid JSON.',
+        reportedAs,
+      };
+    case 'FST_ERR_CTP_EMPTY_JSON_BODY':
+      return {
+        statusCode: 400,
+        code: 'empty_json_body',
+        message: 'Request body is empty.',
+        reportedAs,
+      };
+    default:
+      return {
+        statusCode,
+        code: 'invalid_request',
+        message: 'The request could not be read.',
+        reportedAs,
+      };
+  }
+}
+
 export function statusFor(error: unknown): number {
   if (error instanceof ApplicationError) {
     switch (error.exitCode) {
@@ -23,7 +72,7 @@ export function statusFor(error: unknown): number {
         return error.exitCode >= 100 && error.exitCode < 600 ? error.exitCode : 500;
     }
   }
-  return 500;
+  return clientErrorFor(error)?.statusCode ?? 500;
 }
 
 export function envelopeFor(error: unknown): Record<string, unknown> {
@@ -35,6 +84,16 @@ export function envelopeFor(error: unknown): Record<string, unknown> {
         message: error.message,
         details: error.metadata ?? null,
       },
+    };
+  }
+  const clientError = clientErrorFor(error);
+  if (clientError !== undefined) {
+    process.stderr.write(
+      `sidecar: client_error (${clientError.reportedAs}): ${clientError.message}\n`,
+    );
+    return {
+      schemaVersion: 1,
+      error: { code: clientError.code, message: clientError.message, details: null },
     };
   }
   // Non-`ApplicationError`: never leak raw message text to the client.
