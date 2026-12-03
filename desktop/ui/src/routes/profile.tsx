@@ -9,7 +9,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -377,6 +378,7 @@ function ProfileFirstRun({ profiles }: { profiles: readonly ProfileListEntry[] }
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('overview');
   const [saveError, setSaveError] = useState<ApiError | null>(null);
+  const [retryingSources, setRetryingSources] = useState(false);
   const addSourceRef = useRef<(() => void) | null>(null);
 
   const sources = useQuery({ queryKey: ['profile-sources'], queryFn: api.listSources });
@@ -402,6 +404,38 @@ function ProfileFirstRun({ profiles }: { profiles: readonly ProfileListEntry[] }
   const sourceCount = sources.data?.sources.length ?? 0;
   const showExtractAlert =
     saveError !== null && EXTRACT_FAILURE_ALERT_CODES.has(saveError.code) && !extract.isPending;
+
+  if (sources.isError || retryingSources) {
+    return (
+      <div className="space-y-6">
+        <PageHeader>
+          <PageHeaderTitle subtitle="Canonical resume profile, document ingestion, and version approval.">
+            Profile
+          </PageHeaderTitle>
+        </PageHeader>
+        <Alert variant="destructive">
+          <AlertTitle>Couldn't load your sources</AlertTitle>
+          <AlertDescription>
+            The list of source documents didn't load, so JobHunter can't tell whether your library
+            is empty.
+          </AlertDescription>
+          <AlertAction>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={retryingSources}
+              onClick={() => {
+                setRetryingSources(true);
+                void sources.refetch().finally(() => setRetryingSources(false));
+              }}
+            >
+              Try again
+            </Button>
+          </AlertAction>
+        </Alert>
+      </div>
+    );
+  }
 
   if (sourceCount === 0) {
     return (
