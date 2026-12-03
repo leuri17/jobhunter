@@ -83,7 +83,8 @@ the `LINKEDIN_LIVE=1` opt-in. They are not part of normal CI.
 
 `pnpm typecheck` runs both root configs first (`tsconfig.json` and
 `tsconfig.test.json`, which cover `tests/`), then the three package
-configs.
+configs. The sidecar's script runs a second config,
+`desktop/sidecar/tsconfig.test.json`, over its tests.
 
 ## Pull requests
 

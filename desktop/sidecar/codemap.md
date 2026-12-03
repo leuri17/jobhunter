@@ -45,4 +45,4 @@ Consumes: `@jobhunter/core` (workspace dep), `fastify`, `@fastify/cors`,
 `@fastify/multipart`, `tsx`. Dev: `vitest`, `typescript`, `@types/node`.
 Launched and managed by the Tauri shell (`desktop/tauri/src/sidecar.rs`).
 
-Scripts: `dev` (tsx watch), `start` (tsx), `build` (tsc), `typecheck` (tsc --noEmit), `test` (vitest run).
+Scripts: `dev` (tsx watch), `start` (tsx), `build` (tsc), `typecheck` (tsc --noEmit on `tsconfig.json`, then on `tsconfig.test.json`, which also covers `test/`), `test` (vitest run).
