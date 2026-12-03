@@ -72,6 +72,19 @@ describe('SkillsSection', () => {
       expect(latest?.skills[0]?.category).toBe('other');
     });
   });
+
+  it('clears the filter when adding a skill', async () => {
+    render(<Harness profile={makeProfile()} onChange={() => {}} />);
+    fireEvent.change(screen.getByPlaceholderText('Filter skills…'), {
+      target: { value: 'zzz' },
+    });
+    fireEvent.click(screen.getByText('Add skill'));
+    await waitFor(() => {
+      expect(screen.getByText('1 skill')).toBeDefined();
+    });
+    expect(screen.getByLabelText('Category')).toBeDefined();
+    expect((screen.getByPlaceholderText('Filter skills…') as HTMLInputElement).value).toBe('');
+  });
 });
 
 describe('LanguagesSection', () => {
