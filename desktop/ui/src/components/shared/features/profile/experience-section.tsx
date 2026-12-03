@@ -8,7 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { WorkExperience } from '@/lib/types';
-import { ArrayEntryRow } from './array-entry-row';
+import { ArrayEntryGroup, ArrayEntryRow } from './array-entry-row';
 import { ChipListEditor } from './chip-list-editor';
 
 export function emptyExperience(): WorkExperience {
@@ -48,15 +48,17 @@ export function ExperienceSection({ form }: { form: ProfileFormApi }) {
                   No work experience yet. Add an entry or run extraction.
                 </p>
               ) : null}
-              {field.state.value.map((experience, i) => (
-                <ExperienceEntry
-                  key={experience.id}
-                  form={form}
-                  index={i}
-                  autoFocus={experience.id === focusId}
-                  onRemove={() => field.removeValue(i)}
-                />
-              ))}
+              <ArrayEntryGroup>
+                {field.state.value.map((experience, i) => (
+                  <ExperienceEntry
+                    key={experience.id}
+                    form={form}
+                    index={i}
+                    autoFocus={experience.id === focusId}
+                    onRemove={() => field.removeValue(i)}
+                  />
+                ))}
+              </ArrayEntryGroup>
               <Button
                 type="button"
                 variant="outline"

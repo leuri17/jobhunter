@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import type { ProfessionalProfile, Skill } from '@/lib/types';
-import { ArrayEntryRow } from './array-entry-row';
+import { ArrayEntryGroup, ArrayEntryRow } from './array-entry-row';
 import { SKILL_CATEGORIES, categoryLabel } from './category-labels';
 import type { ProfileFormApi } from './profile-form-validator';
 
@@ -105,152 +105,154 @@ function SkillsSectionBody({
                 No skills yet. Add an entry or run extraction.
               </p>
             ) : (
-              visibleIndices.map((actualIndex) => {
-                const skillId = profile.skills[actualIndex]?.id ?? String(actualIndex);
-                return (
-                  <form.Field key={skillId} name={`skills[${actualIndex}]`}>
-                    {(entry) => {
-                      const skill = entry.state.value;
-                      return (
-                        <ArrayEntryRow
-                          title={skill.name || 'New skill'}
-                          badges={
-                            <Badge variant="outline" className="text-[10px]">
-                              {categoryLabel(skill.category)}
-                            </Badge>
-                          }
-                          meta={`${categoryLabel(skill.category)} · ${skill.proficiency ?? '—'} · ${skill.yearsOfExperience ?? '—'} yrs · last used ${skill.lastUsedAt ?? '—'}`}
-                          hasError={entry.state.meta.isTouched && !entry.state.meta.isValid}
-                          onRemove={() => field.removeValue(actualIndex)}
-                          removeLabel={`Remove ${skill.name || 'skill'}`}
-                          defaultOpen={skill.id === lastAddedId}
-                        >
-                          <form.Field name={`skills[${actualIndex}].name`}>
-                            {(leaf) => (
-                              <div className="sm:col-span-3">
-                                <Field>
-                                  <Label htmlFor={leaf.name}>Name</Label>
-                                  <Input
-                                    id={leaf.name}
-                                    value={leaf.state.value}
-                                    autoFocus={skill.id === lastAddedId}
-                                    onChange={(e) => leaf.handleChange(e.target.value)}
-                                    onBlur={leaf.handleBlur}
-                                  />
-                                  <FieldError errors={leaf.state.meta.errors} />
-                                </Field>
-                              </div>
-                            )}
-                          </form.Field>
+              <ArrayEntryGroup>
+                {visibleIndices.map((actualIndex) => {
+                  const skillId = profile.skills[actualIndex]?.id ?? String(actualIndex);
+                  return (
+                    <form.Field key={skillId} name={`skills[${actualIndex}]`}>
+                      {(entry) => {
+                        const skill = entry.state.value;
+                        return (
+                          <ArrayEntryRow
+                            title={skill.name || 'New skill'}
+                            badges={
+                              <Badge variant="outline" className="text-[10px]">
+                                {categoryLabel(skill.category)}
+                              </Badge>
+                            }
+                            meta={`${categoryLabel(skill.category)} · ${skill.proficiency ?? '—'} · ${skill.yearsOfExperience ?? '—'} yrs · last used ${skill.lastUsedAt ?? '—'}`}
+                            hasError={entry.state.meta.isTouched && !entry.state.meta.isValid}
+                            onRemove={() => field.removeValue(actualIndex)}
+                            removeLabel={`Remove ${skill.name || 'skill'}`}
+                            defaultOpen={skill.id === lastAddedId}
+                          >
+                            <form.Field name={`skills[${actualIndex}].name`}>
+                              {(leaf) => (
+                                <div className="sm:col-span-3">
+                                  <Field>
+                                    <Label htmlFor={leaf.name}>Name</Label>
+                                    <Input
+                                      id={leaf.name}
+                                      value={leaf.state.value}
+                                      autoFocus={skill.id === lastAddedId}
+                                      onChange={(e) => leaf.handleChange(e.target.value)}
+                                      onBlur={leaf.handleBlur}
+                                    />
+                                    <FieldError errors={leaf.state.meta.errors} />
+                                  </Field>
+                                </div>
+                              )}
+                            </form.Field>
 
-                          <form.Field name={`skills[${actualIndex}].category`}>
-                            {(leaf) => (
-                              <div className="sm:col-span-3">
-                                <Field>
-                                  <Label htmlFor={leaf.name}>Category</Label>
-                                  <Select
-                                    value={leaf.state.value ?? 'other'}
-                                    onValueChange={(value) =>
-                                      leaf.handleChange(value as Skill['category'])
-                                    }
-                                  >
-                                    <SelectTrigger id={leaf.name} className="w-full">
-                                      <SelectValue placeholder="Category" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {SKILL_CATEGORIES.map((category) => (
-                                        <SelectItem key={category} value={category}>
-                                          {categoryLabel(category)}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                  <FieldError errors={leaf.state.meta.errors} />
-                                </Field>
-                              </div>
-                            )}
-                          </form.Field>
+                            <form.Field name={`skills[${actualIndex}].category`}>
+                              {(leaf) => (
+                                <div className="sm:col-span-3">
+                                  <Field>
+                                    <Label htmlFor={leaf.name}>Category</Label>
+                                    <Select
+                                      value={leaf.state.value ?? 'other'}
+                                      onValueChange={(value) =>
+                                        leaf.handleChange(value as Skill['category'])
+                                      }
+                                    >
+                                      <SelectTrigger id={leaf.name} className="w-full">
+                                        <SelectValue placeholder="Category" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        {SKILL_CATEGORIES.map((category) => (
+                                          <SelectItem key={category} value={category}>
+                                            {categoryLabel(category)}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                    <FieldError errors={leaf.state.meta.errors} />
+                                  </Field>
+                                </div>
+                              )}
+                            </form.Field>
 
-                          <form.Field name={`skills[${actualIndex}].proficiency`}>
-                            {(leaf) => (
-                              <div className="sm:col-span-2">
-                                <Field>
-                                  <Label htmlFor={leaf.name}>Proficiency</Label>
-                                  <Select
-                                    value={leaf.state.value ?? ''}
-                                    onValueChange={(value) =>
-                                      leaf.handleChange(
-                                        value === '' ? null : (value as Skill['proficiency']),
-                                      )
-                                    }
-                                  >
-                                    <SelectTrigger id={leaf.name} className="w-full">
-                                      <SelectValue placeholder="Proficiency" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      <SelectItem value="">—</SelectItem>
-                                      {SKILL_PROFICIENCIES.map((level) => (
-                                        <SelectItem key={level} value={level}>
-                                          {PROFICIENCY_LABELS[level]}
-                                        </SelectItem>
-                                      ))}
-                                    </SelectContent>
-                                  </Select>
-                                  <FieldError errors={leaf.state.meta.errors} />
-                                </Field>
-                              </div>
-                            )}
-                          </form.Field>
+                            <form.Field name={`skills[${actualIndex}].proficiency`}>
+                              {(leaf) => (
+                                <div className="sm:col-span-2">
+                                  <Field>
+                                    <Label htmlFor={leaf.name}>Proficiency</Label>
+                                    <Select
+                                      value={leaf.state.value ?? ''}
+                                      onValueChange={(value) =>
+                                        leaf.handleChange(
+                                          value === '' ? null : (value as Skill['proficiency']),
+                                        )
+                                      }
+                                    >
+                                      <SelectTrigger id={leaf.name} className="w-full">
+                                        <SelectValue placeholder="Proficiency" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        <SelectItem value="">—</SelectItem>
+                                        {SKILL_PROFICIENCIES.map((level) => (
+                                          <SelectItem key={level} value={level}>
+                                            {PROFICIENCY_LABELS[level]}
+                                          </SelectItem>
+                                        ))}
+                                      </SelectContent>
+                                    </Select>
+                                    <FieldError errors={leaf.state.meta.errors} />
+                                  </Field>
+                                </div>
+                              )}
+                            </form.Field>
 
-                          <form.Field name={`skills[${actualIndex}].yearsOfExperience`}>
-                            {(leaf) => (
-                              <div className="sm:col-span-2">
-                                <Field>
-                                  <Label htmlFor={leaf.name}>Years of experience</Label>
-                                  <Input
-                                    id={leaf.name}
-                                    type="number"
-                                    value={leaf.state.value ?? ''}
-                                    onChange={(e) =>
-                                      leaf.handleChange(
-                                        e.target.value === '' ? null : Number(e.target.value),
-                                      )
-                                    }
-                                    onBlur={leaf.handleBlur}
-                                  />
-                                  <FieldError errors={leaf.state.meta.errors} />
-                                </Field>
-                              </div>
-                            )}
-                          </form.Field>
+                            <form.Field name={`skills[${actualIndex}].yearsOfExperience`}>
+                              {(leaf) => (
+                                <div className="sm:col-span-2">
+                                  <Field>
+                                    <Label htmlFor={leaf.name}>Years of experience</Label>
+                                    <Input
+                                      id={leaf.name}
+                                      type="number"
+                                      value={leaf.state.value ?? ''}
+                                      onChange={(e) =>
+                                        leaf.handleChange(
+                                          e.target.value === '' ? null : Number(e.target.value),
+                                        )
+                                      }
+                                      onBlur={leaf.handleBlur}
+                                    />
+                                    <FieldError errors={leaf.state.meta.errors} />
+                                  </Field>
+                                </div>
+                              )}
+                            </form.Field>
 
-                          <form.Field name={`skills[${actualIndex}].lastUsedAt`}>
-                            {(leaf) => (
-                              <div className="sm:col-span-2">
-                                <Field>
-                                  <Label htmlFor={leaf.name}>Last used</Label>
-                                  <Input
-                                    id={leaf.name}
-                                    placeholder="2025-11"
-                                    value={leaf.state.value ?? ''}
-                                    onChange={(e) =>
-                                      leaf.handleChange(
-                                        e.target.value === '' ? null : e.target.value,
-                                      )
-                                    }
-                                    onBlur={leaf.handleBlur}
-                                  />
-                                  <FieldError errors={leaf.state.meta.errors} />
-                                </Field>
-                              </div>
-                            )}
-                          </form.Field>
-                        </ArrayEntryRow>
-                      );
-                    }}
-                  </form.Field>
-                );
-              })
+                            <form.Field name={`skills[${actualIndex}].lastUsedAt`}>
+                              {(leaf) => (
+                                <div className="sm:col-span-2">
+                                  <Field>
+                                    <Label htmlFor={leaf.name}>Last used</Label>
+                                    <Input
+                                      id={leaf.name}
+                                      placeholder="2025-11"
+                                      value={leaf.state.value ?? ''}
+                                      onChange={(e) =>
+                                        leaf.handleChange(
+                                          e.target.value === '' ? null : e.target.value,
+                                        )
+                                      }
+                                      onBlur={leaf.handleBlur}
+                                    />
+                                    <FieldError errors={leaf.state.meta.errors} />
+                                  </Field>
+                                </div>
+                              )}
+                            </form.Field>
+                          </ArrayEntryRow>
+                        );
+                      }}
+                    </form.Field>
+                  );
+                })}
+              </ArrayEntryGroup>
             )}
 
             <Button
