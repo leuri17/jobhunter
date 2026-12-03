@@ -12,6 +12,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { api } from '@/lib/api';
+import { toast } from '@/components/ui/toast';
 import type { ConfigResponse } from '@/lib/types';
 import { DEFAULT_OPERATIONAL_CONFIG } from '@jobhunter/core/config/schemas';
 import type { OperationalConfig } from '@jobhunter/core/config/schemas';
@@ -32,6 +33,10 @@ vi.mock('@/lib/api', () => ({
     getApiKeyStatus: vi.fn(),
     listAiProviderModels: vi.fn(),
   },
+}));
+
+vi.mock('@/components/ui/toast', () => ({
+  toast: { add: vi.fn() },
 }));
 
 function makeConfig(runTopN: number): OperationalConfig {
@@ -207,4 +212,33 @@ describe('settings route AI Provider save (#361)', () => {
       String(DEFAULT_OPERATIONAL_CONFIG.aiProvider.jobScoring.concurrency),
     );
   });
+});
+
+describe('settings route save toast (#369)', () => {
+  it.each([
+    ['AI Provider', 'Concurrency', '7'],
+    ['Output', 'Run top N', '25'],
+  ])(
+    'titles the save toast for the save, not for the search tab, after a save from the %s tab',
+    async (tab, label, value) => {
+      renderSettings();
+      expect(await screen.findByText('No changes')).toBeTruthy();
+
+      fireEvent.click(screen.getByRole('tab', { name: tab }));
+      fireEvent.change(await screen.findByLabelText(label), { target: { value } });
+
+      await waitFor(() => {
+        expect(screen.queryByText('No changes')).toBeNull();
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: 'Save settings' }));
+
+      await waitFor(() => {
+        expect(api.patchConfig).toHaveBeenCalledTimes(1);
+      });
+      await waitFor(() => {
+        expect(toast.add).toHaveBeenCalledWith({ title: 'Settings saved', type: 'success' });
+      });
+    },
+  );
 });
