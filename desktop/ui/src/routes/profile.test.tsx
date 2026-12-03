@@ -171,6 +171,55 @@ describe('ProfilePage extraction failure', () => {
   });
 });
 
+describe('ProfilePage approval failure', () => {
+  beforeEach(() => {
+    vi.mocked(api.listProfiles).mockResolvedValue({
+      schemaVersion: 1,
+      profiles: [draftEntry],
+    } as ListProfilesResponse);
+    vi.mocked(api.getProfile).mockResolvedValue(detailResponse());
+    vi.mocked(api.listSources).mockResolvedValue({ schemaVersion: 1, sources: [] });
+    vi.mocked(api.getApiKeyStatus).mockResolvedValue({
+      schemaVersion: 1,
+      configured: true,
+      source: 'stored',
+      provider: 'openrouter',
+      masked: 'sk-…test',
+      legacyFilePresent: false,
+      backend: 'file',
+    });
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.clearAllMocks();
+  });
+
+  it('reports an approval failure as an approval failure, with an approval retry', async () => {
+    vi.mocked(api.approveProfile).mockRejectedValue(
+      new ApiError(502, 'sidecar_unreachable', 'The JobHunter sidecar is not responding.'),
+    );
+    renderPage();
+    await screen.findByRole('tab', { name: /overview/i });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Approve & publish' }));
+    const confirmButtons = screen.getAllByRole('button', { name: 'Approve & publish' });
+    fireEvent.click(confirmButtons[confirmButtons.length - 1]!);
+    await screen.findByTestId('api-error-dialog');
+
+    expect(screen.queryByText("Couldn't save profile")).toBeNull();
+    expect(screen.getByText('Approval failed')).toBeDefined();
+    expect(
+      screen.getByText(
+        'Approval did not complete. The version is still a draft and the active profile is unchanged.',
+      ),
+    ).toBeDefined();
+
+    fireEvent.click(screen.getByTestId('api-error-dialog-action'));
+    await waitFor(() => expect(api.approveProfile).toHaveBeenCalledTimes(2));
+  });
+});
+
 describe('ProfilePage editor overview ordering', () => {
   beforeEach(() => {
     vi.mocked(api.listProfiles).mockResolvedValue({

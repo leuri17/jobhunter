@@ -101,9 +101,10 @@ function StatusBadges({ workingCopy }: { workingCopy: EditableWorkingCopy }) {
 function ProfileEditor({ workingCopy }: { workingCopy: EditableWorkingCopy }) {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState('overview');
-  const [failure, setFailure] = useState<{ source: 'save' | 'extract'; error: ApiError } | null>(
-    null,
-  );
+  const [failure, setFailure] = useState<{
+    source: 'save' | 'extract' | 'approve';
+    error: ApiError;
+  } | null>(null);
   const [confirmApprove, setConfirmApprove] = useState(false);
 
   const list = useSuspenseQuery({ queryKey: ['profiles'], queryFn: () => api.listProfiles() });
@@ -170,7 +171,7 @@ function ProfileEditor({ workingCopy }: { workingCopy: EditableWorkingCopy }) {
       toast.add({ title: 'Version approved — profile is live', type: 'success' });
     },
     onError: (err) => {
-      setFailure({ source: 'save', error: err as ApiError });
+      setFailure({ source: 'approve', error: err as ApiError });
     },
   });
 
@@ -341,16 +342,26 @@ function ProfileEditor({ workingCopy }: { workingCopy: EditableWorkingCopy }) {
 
       <ApiErrorDialog
         error={failure?.error ?? null}
-        title={failure?.source === 'extract' ? 'Extraction failed' : "Couldn't save profile"}
+        title={
+          failure?.source === 'approve'
+            ? 'Approval failed'
+            : failure?.source === 'extract'
+              ? 'Extraction failed'
+              : "Couldn't save profile"
+        }
         guidance={
-          failure?.source === 'extract'
-            ? ACTION_GUIDANCE.profileExtraction
-            : ACTION_GUIDANCE.profileSave
+          failure?.source === 'approve'
+            ? ACTION_GUIDANCE.profileApprove
+            : failure?.source === 'extract'
+              ? ACTION_GUIDANCE.profileExtraction
+              : ACTION_GUIDANCE.profileSave
         }
         onAction={() => {
           const source = failure?.source;
           setFailure(null);
-          if (source === 'extract') {
+          if (source === 'approve') {
+            approve.mutate();
+          } else if (source === 'extract') {
             extract.mutate();
           } else {
             void form.handleSubmit();

@@ -127,6 +127,11 @@ export const ACTION_GUIDANCE = {
       'Extraction did not run. Check your AI provider API key in Settings → AI provider, then try again.',
     actionLabel: 'Try again',
   },
+  profileApprove: {
+    message:
+      'Approval did not complete. The version is still a draft and the active profile is unchanged.',
+    actionLabel: 'Try again',
+  },
 } as const satisfies Record<string, ActionGuidance>;
 
 /**

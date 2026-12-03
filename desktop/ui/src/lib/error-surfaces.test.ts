@@ -93,4 +93,9 @@ describe('ACTION_GUIDANCE profile keys', () => {
     expect(ACTION_GUIDANCE.profileExtraction.message).toContain('Settings');
     expect(ACTION_GUIDANCE.profileExtraction.actionLabel.length).toBeGreaterThan(0);
   });
+
+  it('defines guidance for approval failures', () => {
+    expect(ACTION_GUIDANCE.profileApprove.message).toContain('draft');
+    expect(ACTION_GUIDANCE.profileApprove.actionLabel.length).toBeGreaterThan(0);
+  });
 });
