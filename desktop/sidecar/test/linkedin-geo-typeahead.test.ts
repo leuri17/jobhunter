@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach, vi, type Mock } from 'vitest';
 import { buildServer } from '../src/server.js';
 import { __resetGeoTypeaheadCacheForTesting } from '../src/routes/linkedin-geo-typeahead.js';
 
@@ -11,7 +11,7 @@ const TYPEAHEAD_URL =
 describe('GET /api/linkedin/geo-typeahead', () => {
   let server: Awaited<ReturnType<typeof buildServer>>;
   let baseUrl: string;
-  let upstreamMock: ReturnType<typeof vi.fn>;
+  let upstreamMock: Mock<(url: string, init?: RequestInit) => Promise<Response>>;
 
   beforeAll(async () => {
     server = await buildServer({ env: { port: 0, host: '127.0.0.1' } });
@@ -31,12 +31,12 @@ describe('GET /api/linkedin/geo-typeahead', () => {
     __resetGeoTypeaheadCacheForTesting();
     // Pass-through spy: real fetch handles the test's HTTP call to the
     // sidecar; the mock replaces only the upstream LinkedIn call by URL.
-    upstreamMock = vi.fn();
+    upstreamMock = vi.fn<(url: string, init?: RequestInit) => Promise<Response>>();
     vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
       const url =
         typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
       if (url.includes('linkedin.com')) {
-        return upstreamMock(url, init) as Promise<Response>;
+        return upstreamMock(url, init);
       }
       return realFetch(input as never, init);
     });

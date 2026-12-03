@@ -145,10 +145,10 @@ function makeDbOpener(): () => Promise<DatabaseConnection> {
 }
 
 /** Read the SSE stream until the accumulated text contains `marker`. */
-async function readUntil(
-  res: { readonly body: ReadableStream<Uint8Array> },
-  marker: string,
-): Promise<string> {
+async function readUntil(res: Pick<Response, 'body'>, marker: string): Promise<string> {
+  if (res.body === null) {
+    throw new Error('readUntil: the response has no body');
+  }
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
   let text = '';
