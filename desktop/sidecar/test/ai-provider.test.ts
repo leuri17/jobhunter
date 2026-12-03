@@ -102,7 +102,10 @@ describe('GET /api/ai-provider/models', () => {
   });
 
   it('passes the selected provider and custom base URL through to the lister (#359)', async () => {
-    const seen: Array<{ readonly provider?: string; readonly baseUrl?: string }> = [];
+    const seen: Array<{
+      readonly provider: string | undefined;
+      readonly baseUrl: string | undefined;
+    }> = [];
     const baseUrl = await startServer(async (provider, customBaseUrl) => {
       seen.push({ provider, baseUrl: customBaseUrl });
       return ['m'];

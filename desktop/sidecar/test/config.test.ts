@@ -458,7 +458,7 @@ describe('PUT /api/secrets/api-key', () => {
   });
 
   it('stores and reports keys per provider (#359)', async () => {
-    const seen: Array<{ readonly apiKey: string; readonly provider?: string }> = [];
+    const seen: Array<{ readonly apiKey: string; readonly provider: string | undefined }> = [];
     const baseUrl = await startServer(async (apiKey, provider) => {
       seen.push({ apiKey, provider });
     });
@@ -526,8 +526,8 @@ describe('PUT /api/secrets/api-key', () => {
   it('validates a custom provider key against the supplied base URL', async () => {
     const seen: Array<{
       readonly apiKey: string;
-      readonly provider?: string;
-      readonly baseUrl?: string;
+      readonly provider: string | undefined;
+      readonly baseUrl: string | undefined;
     }> = [];
     const baseUrl = await startServer(async (apiKey, provider, customBaseUrl) => {
       seen.push({ apiKey, provider, baseUrl: customBaseUrl });

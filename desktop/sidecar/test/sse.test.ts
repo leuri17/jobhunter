@@ -12,16 +12,16 @@ describe('sse helpers', () => {
   });
 
   it('initSseHeaders sets 200, text/event-stream, no-cache', () => {
+    const headers: Record<string, string> = {};
     const res = {
       setHeader: (k: string, v: string) => {
-        (res as Record<string, string>)[k] = v;
+        headers[k] = v;
       },
     } as unknown as import('node:http').ServerResponse;
     initSseHeaders(res);
-    const r = res as unknown as Record<string, string>;
-    expect(r['Content-Type']).toBe('text/event-stream');
-    expect(r['Cache-Control']).toBe('no-cache');
-    expect(r['Connection']).toBe('keep-alive');
+    expect(headers['Content-Type']).toBe('text/event-stream');
+    expect(headers['Cache-Control']).toBe('no-cache');
+    expect(headers['Connection']).toBe('keep-alive');
   });
 
   it('closeSse ends the stream', () => {

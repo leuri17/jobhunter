@@ -101,7 +101,9 @@ function makeRun(): ActiveRun {
     runId: 'run-test',
     controller: new AbortController(),
     logs: [],
+    droppedLogs: 0,
     events: [],
+    droppedEvents: 0,
     status: 'running',
     pendingConfirmation: null,
   };
