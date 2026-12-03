@@ -6,8 +6,9 @@ Owns the operational configuration surface: the Zod schema that defines the
 persisted `config.json` shape, the loader that reads/validates it, the updater
 that applies patches and writes atomically, a content-addressable hash of the
 config, and a `FileSystem` port used for dependency-injected I/O. It is the
-single source of truth for `OperationalConfig` (search targets, OpenAI models,
-scraper timeouts, output limits, logging, and diagnostics toggles).
+single source of truth for `OperationalConfig` (search targets, the AI provider
+and its model settings, scraper timeouts, output limits, logging, and
+diagnostics toggles).
 
 Also owns the **secrets** surface, which is deliberately kept out of
 `OperationalConfig`: `secrets.ts` declares the `SecretsStore` port, the
@@ -36,7 +37,7 @@ the `JOBHUNTER_SECRETS_BRIDGE_PORT`/`_TOKEN` pair.
 ## Design
 
 - **Schema-first validation** — `schema.ts` composes `.strict()` Zod objects
-  (`searchSchema`, `openaiSchema`, `scraperSchema`, `outputSchema`,
+  (`searchSchema`, `aiProviderSchema`, `scraperSchema`, `outputSchema`,
   `loggingSchema`, `diagnosticsSchema`) into `OperationalConfigSchema`;
   `OperationalConfig` is derived via `z.infer`, so the type and runtime
   validator never drift. `DEFAULT_OPERATIONAL_CONFIG` is the typed fallback
@@ -110,5 +111,7 @@ throw removes the temp file and raises `config_write_failed` → returns
   the run; `src/pipeline/normalize.ts` `buildConfigSnapshot()` returns the
   snapshot plus its hash for run provenance.
 - `src/linkedin/extraction/service.ts` consumes the
-  `scraper.timeouts` shape; `src/reevaluation/service.ts` falls back to
-  `DEFAULT_OPERATIONAL_CONFIG.openai.jobScoring`.
+  `scraper.timeouts` shape. `src/reevaluation/service.ts` loads no config:
+  it takes `aiProvider.jobScoring` (the model and the reasoning effort) as a
+  required constructor option, and `desktop/sidecar/src/routes/jobs.ts` passes
+  the saved config's section.
