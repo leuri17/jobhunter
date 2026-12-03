@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { RefObject } from 'react';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown, Trash } from 'lucide-react';
+import { ChevronDown, Trash, TriangleAlert } from 'lucide-react';
 import { CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -32,6 +32,28 @@ const EXTRACTOR_LABELS: Record<ProfileSourceRow['sourceType'], string> = {
   markdown: 'Markdown',
   plain_text: 'Plain text',
 };
+
+const EXTRACTION_STATUS_LABELS: Record<ProfileSourceRow['textExtractionStatus'], string> = {
+  pending: 'Not extracted yet',
+  success: 'Text extracted',
+  failed: 'Text extraction failed',
+};
+
+const EXTRACTION_FAILURE_REASONS: Record<string, string> = {
+  ocr_required: 'This PDF has no selectable text. Use a file with a text layer.',
+  profile_source_storage_error: 'The file could not be saved to your library.',
+  empty_pdf: 'The file is empty.',
+  encrypted_pdf: 'This PDF is password-protected. Use an unlocked copy.',
+  malformed_pdf: 'This file could not be read as a PDF. It may be damaged.',
+};
+
+function failureReason(row: ProfileSourceRow): string | null {
+  const message = row.textExtractionMessage;
+  if (row.textExtractionStatus !== 'failed' || message === null) {
+    return null;
+  }
+  return EXTRACTION_FAILURE_REASONS[message] ?? message;
+}
 
 function filenameOf(path: string): string {
   return path.split(/[\\/]/).pop() ?? path;
@@ -65,6 +87,7 @@ function SourceRow({
       onError({ error: error as ApiError, retry: () => remove.mutate() });
     },
   });
+  const reason = failureReason(row);
 
   return (
     <>
@@ -87,9 +110,15 @@ function SourceRow({
           </div>
           <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
             sha256:{row.sha256.slice(0, 8)}…{row.sha256.slice(-4)} ·{' '}
-            {Math.max(1, Math.round(row.fileSize / 1024))} KB · {EXTRACTOR_LABELS[row.sourceType]}{' '}
-            extractor · {row.textExtractionStatus}
+            {Math.max(1, Math.round(row.fileSize / 1024))} KB · {EXTRACTOR_LABELS[row.sourceType]} ·{' '}
+            {EXTRACTION_STATUS_LABELS[row.textExtractionStatus]}
           </div>
+          {reason !== null && (
+            <div className="mt-1 flex items-start gap-2 text-xs text-destructive">
+              <TriangleAlert className="size-4 shrink-0" />
+              <span className="min-w-0 break-words">{reason}</span>
+            </div>
+          )}
         </div>
         <Button
           variant="ghost"
@@ -141,10 +170,12 @@ export function SourcesSection({ disabled, addTriggerRef }: SourcesSectionProps)
     mutationFn: (paths: string[]) => api.importSources(paths),
     onSuccess: (response) => {
       void queryClient.invalidateQueries({ queryKey: ['profile-sources'] });
-      const failed = response.counts.failed + response.failedSourcePaths.length;
+      const failed = response.counts.failed;
       if (failed > 0) {
+        const ok = response.counts.total - failed;
+        const total = response.counts.total;
         toast.add({
-          title: `Imported ${response.counts.total - failed} of ${response.counts.total} file(s) — ${failed} failed. Try again or pick a different file.`,
+          title: `Imported ${ok} of ${total} file(s). ${failed} could not be read. Remove ${failed === 1 ? 'it' : 'them'} from the list, then try a different file.`,
           type: 'warning',
         });
         return;
