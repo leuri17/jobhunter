@@ -55,7 +55,7 @@ export class InvalidFilterPayloadError extends FilterLifecycleError {
 
 /**
  * Raised when `configure filters` is invoked before the first profile approval
- * ( first-run gate).
+ * (first-run gate).
  *
  * Exit code: `ExitCode.MissingRequired` (3).
  */
@@ -92,7 +92,7 @@ export class FilterStorageError extends FilterLifecycleError {
 
 /**
  * Raised when a filter pipeline is run before any
- * `filter_configuration_versions` row has been marked active ( — a filter pipeline without an active global configuration is
+ * `filter_configuration_versions` row has been marked active (a filter pipeline without an active global configuration is
  * meaningless and the orchestrator must refuse to run).
  *
  * Distinct from `FilterStorageError`: this signals "no configuration has

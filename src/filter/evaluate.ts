@@ -79,7 +79,7 @@ function normalizeCompanyName(value: string): string {
  * RuleEvaluation the rule produced or an `error` record with
  * `reason: 'evaluator_internal_error'`.
  *
- * Used by `evaluateJob` to honour the  contract: a malformed
+ * Used by `evaluateJob` to honour the contract: a malformed
  * rule implementation surfaces as a filter `error`, never as a
  * rejection and never as a thrown exception.
  */
@@ -122,8 +122,8 @@ function safeEvaluate(
  * `config.excludedCompanies`. A hit fails the rule with the
  * original-case name from the config, so the audit reason reads
  * `excluded_company:<originalName>`. A `null` or empty company is
- * treated as "no possible exclusion" and passes (
- * "no hit ⇒ passed"); an empty excluded list trivially passes too.
+ * treated as "no possible exclusion" and passes ("no hit ⇒ passed");
+ * an empty excluded list trivially passes too.
  */
 function evaluateExcludedCompanies(
   config: JobFilterConfig,

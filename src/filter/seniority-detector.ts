@@ -2,10 +2,10 @@ import { SENIORITY_LEVELS } from '../profile/schema.js';
 import { normalizeKeyword } from './keyword-normalize.js';
 
 /**
- * Deterministic seniority detection from job titles (; ).
+ * Deterministic seniority detection from job titles.
  *
  * The detector inspects ONLY the normalized title's token stream against
- * the inline  phrase map. When multiple phrases match, the
+ * the inline phrase map. When multiple phrases match, the
  * highest detected rank (per `SENIORITY_LEVELS` order in
  * `src/profile/schema.ts`) wins. Unlabelled titles return `unknown` with
  * an empty `matchedPhrases` array.
