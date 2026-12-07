@@ -1,16 +1,15 @@
 /**
- * State vocabulary for  — explicit job reevaluation and scope
+ * State vocabulary for explicit job reevaluation and scope
  * handling.
  *
  * The shapes below are the typed contract between the reevaluation
  * service layer and the formatter + JSON-schema layers (this
  * wave). Pure TypeScript types — no runtime values, no I/O.
  *
- * The scope vocabulary and skip reasons (Decisions 6 +
- * 7) are documented in the  plan. The JSON schema in
- * `./json-schemas.ts` mirrors these literals via `z.union([...])`
- * adding a new scope or skip reason is a coordinated edit across this
- * file + the schema + the sidecar route.
+ * The scope vocabulary and skip reasons are documented below. The JSON
+ * schema in `./json-schemas.ts` mirrors these literals via
+ * `z.union([...])` — adding a new scope or skip reason is a coordinated
+ * edit across this file + the schema + the sidecar route.
  *
  * No new state vocabulary is introduced outside this module.
  */
@@ -113,7 +112,7 @@ import type { ScoringPlan } from '../scoring/state.js';
  * fields mirror the per-section lengths + score-invalidation counts
  * so consumers do not have to re-aggregate. `scoringDeclinedByUser` is
  * `true` when the user was prompted for scoring confirmation and
- * declined (  — `yes` bypasses the prompt).
+ * declined (`yes` bypasses the prompt).
  */
 export interface ReevaluationTotals {
   readonly filtersRerun: number;
