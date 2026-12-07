@@ -57,7 +57,7 @@ function requiredString(field: string): z.ZodType<string> {
 
 /**
  * Build a schema that accepts `null` OR a non-empty string. Used for
- * nullable fields per .
+ * nullable fields.
  */
 function nullableString(field: string) {
   return z.union([

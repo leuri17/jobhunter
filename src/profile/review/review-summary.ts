@@ -159,7 +159,7 @@ function formatWarnings(warnings: readonly ProfileWarningRow[]): string {
 }
 
 /**
- * Render a profile and its surrounding state into the  review
+ * Render a profile and its surrounding state into the review
  * summary. Pure function of the inputs.
  */
 export function renderReviewSummary(inputs: ReviewSummaryInputs): string {

@@ -228,9 +228,9 @@ export function formatJobListTable(
 /**
  * Render the `jobs show` multi-line block. The
  * formatter prints the FULL stored description + explanation
- * regardless of the terminal width —  "preserve full
- * stored values". The `terminalWidth` argument is accepted for
- * API symmetry with `formatJobListTable` (callers can pass
+ * regardless of the terminal width ("preserve full stored values").
+ * The `terminalWidth` argument is accepted for API symmetry with
+ * `formatJobListTable` (callers can pass
  * `process.stdout.columns ?? 120` to all formatters) but is not
  * consulted.
  */

@@ -443,8 +443,8 @@ export class ReevaluationService {
         }
       } else if (input.scope === 'scores-only' && filterOutcome !== 'accepted') {
         // scores-only with a non-accepted filter outcome (rejected,
-        // error, or stale/missing) — skip per
-        // ("filter_update_required").
+        // error, or stale/missing) — skip with the reason
+        // "filter_update_required".
         skipped.push({
           jobId: `job_${job.id}`,
           internalId: job.id,
