@@ -1,12 +1,12 @@
 /**
- * Deterministic ranking for  scoring.
+ * Deterministic ranking for scoring.
  *
  * The order is:
  *   1. `overallScore` descending (full precision).
  *   2. `sourceJobId` ascending for exact ties.
  *
  * No recency, preference, discovery-order, or filter-weight adjustments
- * (per ). No minimum threshold. Pure function — no I/O.
+ * No minimum threshold. Pure function — no I/O.
  */
 export interface RankedResult {
   readonly sourceJobId: string;

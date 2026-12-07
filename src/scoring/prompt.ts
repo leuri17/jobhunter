@@ -35,12 +35,12 @@ export const JOB_DESCRIPTION_DELIMITER = {
 } as const;
 
 /**
- * The full set of input fields the prompt builder reads. The
- * extraction service provides the profile/facts,  provides
- * the effective derived values, and  provides the normalized
- * job. The prompt builder is a pure function of these.
+ * The full set of input fields the prompt builder reads: the
+ * profile/facts, the effective derived values, and the normalized job.
+ * The extraction service provides the profile/facts. The prompt builder
+ * is a pure function of these.
  *
- * Per , the prompt EXCLUDES database IDs, revision history,
+ * The prompt EXCLUDES database IDs, revision history,
  * source excerpts, original paths, extraction diagnostics, previous
  * filter results, previous scores, run metadata, logs, and
  * diagnostic artifacts. Only the fields listed below cross the
@@ -82,7 +82,7 @@ export interface ScoringPromptInput {
  * The user message includes the candidate profile, the effective
  * derived values, the normalized job, and the 7-category rubric.
  * No database IDs, no run metadata, no diagnostic data, no prior
- * scores — 's prohibited list is enforced here.
+ * scores — the prohibited list is enforced here.
  *
  * The returned `userMessage` is the single source of truth for the
  * scoring payload. The integration test asserts that the assembled
