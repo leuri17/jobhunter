@@ -28,8 +28,8 @@ export const profileSources = sqliteTable(
       enum: ['pending', 'success', 'failed'],
     }).notNull(),
     textExtractionMessage: text('text_extraction_message'),
-    // JSON-serialized string[] of text-extraction warnings.  requires
-    // extraction warnings to be persisted alongside the source record. The
+    // JSON-serialized string[] of text-extraction warnings. Extraction
+    // warnings are persisted alongside the source record. The
     // `textExtractionMessage` column keeps the single most important message
     // for backwards compatibility; this column preserves the full multiset.
     warnings: text('warnings').notNull().default('[]'),

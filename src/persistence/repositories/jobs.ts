@@ -379,8 +379,8 @@ export class JobRepository {
   }
 
   /**
-   * Patch an existing `discoveryEvents` row in place ( Plan
-   * Task 12, , AGENTS.md §6). Only the fields
+   * Patch an existing `discoveryEvents` row in place (AGENTS.md §6).
+   * Only the fields
    * present in `patch` are written — the existing row is preserved
    * otherwise (no cascading delete, no row replacement).
    *
@@ -478,13 +478,13 @@ export class JobRepository {
   }
 
   /**
-   * Read-only: fetch every discovery event for a given pipeline run
-   * (  + Task 13). Used by the pipeline
-   * orchestrator to enumerate the jobs discovered during the run.
+   * Read-only: fetch every discovery event for a given pipeline run.
+   * Used by the pipeline orchestrator to enumerate the jobs discovered
+   * during the run.
    *
    * Functionally equivalent to `listDiscoveryEventsByRun`. Kept as
    * a distinct method to preserve the discoverability + matching
-   * unit-test contract documented in the  plan.
+   * unit-test contract.
    */
   async findEventsByRun(pipelineRunId: number): Promise<readonly DiscoveryEventRow[]> {
     return this.listDiscoveryEventsByRun(pipelineRunId);
