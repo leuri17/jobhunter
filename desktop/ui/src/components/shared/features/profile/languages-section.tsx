@@ -196,6 +196,7 @@ function LanguagesSectionBody({
                 const next = emptyLanguage();
                 field.pushValue(next);
                 setLastAddedId(next.id);
+                setFilter('');
               }}
             >
               Add language

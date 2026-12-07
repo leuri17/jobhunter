@@ -106,6 +106,19 @@ describe('LanguagesSection', () => {
       expect(latest?.languages.length).toBe(1);
     });
   });
+
+  it('clears the filter when adding a language', async () => {
+    render(<Harness profile={makeProfile()} onChange={() => {}} />);
+    fireEvent.change(screen.getByPlaceholderText('Filter languages…'), {
+      target: { value: 'zzz' },
+    });
+    fireEvent.click(screen.getByText('Add language'));
+    await waitFor(() => {
+      expect(screen.getByText('1 language')).toBeDefined();
+    });
+    expect(screen.getByLabelText('Language')).toBeDefined();
+    expect((screen.getByPlaceholderText('Filter languages…') as HTMLInputElement).value).toBe('');
+  });
 });
 
 describe('section counters', () => {
