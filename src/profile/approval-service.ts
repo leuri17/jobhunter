@@ -1,5 +1,5 @@
 /**
- * ProfileApprovalService — application service for  / .
+ * ProfileApprovalService — application service for approving profile drafts.
  *
  * Approval is the explicit lifecycle gate that turns a draft into the
  * single active approved profile. The service implements the
@@ -13,9 +13,8 @@
  *   4. Mark the draft `approved`, set it active, supersede the prior
  *      active profile, recalculate the final content hash.
  *   5. Invalidate dependent `filter_results` rows tied to the prior
- *      approved profile ( step 9). Score-result invalidation is
- *      deferred to  because the table lacks a `profile_version_id`
- *      column.
+ *      approved profile. Score-result invalidation is deferred because
+ *      the table lacks a `profile_version_id` column.
  *
  * `profileVersions.approve` already flips the prior active row to
  * `superseded` and promotes the new row to active inside one transaction

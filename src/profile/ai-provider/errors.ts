@@ -42,7 +42,7 @@ export interface RetryableAiProviderError {
  * Base class for every error raised by the profile-extraction pipeline.
  *
  * Every subclass maps to exit code 5 (`ExitCode.AiProviderFailure`) at
- * the sidecar's HTTP error mapper per .
+ * the sidecar's HTTP error mapper.
  *
  * `attempts` is populated by the retry policy (`runWithRetry`) when the
  * final attempt fails. Callers (Task 7's `ProfileExtractionService`) use
@@ -192,7 +192,7 @@ export class AiProviderUnsupportedModelError extends ProfileExtractionError {
 /**
  * Raised before any AiProvider call when the source text — across all stored
  * sources — cannot fit into the request size limit. We fail loud rather than
- * silently truncate, in line with 's posture.
+ * silently truncate.
  */
 export class ProfileExtractionInputTooLargeError extends ProfileExtractionError {
   constructor(metadata: ApplicationErrorMetadata = {}, cause?: Error) {

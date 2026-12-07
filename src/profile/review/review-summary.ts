@@ -3,7 +3,7 @@
  *
  * `renderReviewSummary` formats a `ProfessionalProfile` plus its warnings,
  * conflicts, and overrides into a single human-readable text block. Every
- * documented  section is rendered; null / empty sections render
+ * documented section is rendered; null / empty sections render
  * as `(none)` so the review never silently drops a section.
  *
  * The function is pure: it depends only on the schema types and the

@@ -79,7 +79,8 @@ export interface DefaultAiProviderClientRefusalOptions {
  * `RESPONSE_SCHEMA_REGISTRY`, and forwards an optional
  * `maxCompletionTokens` cap to the SDK. Prompt building is the
  * caller's responsibility (see `buildProfileExtractionPrompt` for
- * profile extraction; `buildScoringPrompt` will land in ).
+ * profile extraction, and `buildScoringPrompt` in `src/scoring/prompt.ts`
+ * for scoring).
  *
  * `maxRetries` disables the SDK's built-in retry loop (default 2) for
  * callers whose retry policy is owned by `runWithRetry` — leaving both

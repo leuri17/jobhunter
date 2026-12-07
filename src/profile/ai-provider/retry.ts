@@ -26,7 +26,7 @@ import { formatError } from '../../logging/format-error.js';
  * Production code passes `Date.now` (the default) so the seed varies
  * and the resulting backoff is non-deterministic.
  *
- * `jitter` defaults to `'full'` per :
+ * `jitter` defaults to `'full'`:
  * `delay = random(0, min(maxDelay, base * 2^(attempt-1)))`.
  * `'equal'` is half-jitter (`delay = ceiling / 2 + random(0, ceiling / 2)`).
  * `'none'` disables jitter entirely (`delay = ceiling`).
@@ -62,7 +62,7 @@ const DEFAULT_JITTER: 'full' | 'equal' | 'none' = 'full';
 export type AttemptRecord = RetryAttemptSummary;
 
 /**
- * Runs `operation` with the  retry policy.
+ * Runs `operation` with the retry policy described above.
  *
  * Behavior:
  * - At most `maxAttempts` total attempts.

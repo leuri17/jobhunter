@@ -27,8 +27,8 @@ export interface AiProviderChatMessage {
 /**
  * A single source supplied to the extraction prompt.
  *
- * `sourceId` is the opaque `'source_<int>'` identifier exposed to the model
- * (per ). The model is expected to echo this back inside every
+ * `sourceId` is the opaque `'source_<int>'` identifier exposed to the model.
+ * The model is expected to echo this back inside every
  * `SourceReference.sourceId` so the post-processor can map extracted facts
  * back to the originating source.
  */

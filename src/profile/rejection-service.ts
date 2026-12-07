@@ -1,9 +1,9 @@
 /**
- * ProfileRejectionService — application service for  / .
+ * ProfileRejectionService — application service for rejecting profile drafts.
  *
  * Rejection marks a draft `rejected` and leaves the previously approved
- * profile active. No dependent results are invalidated (per :
- * "Avoid invalidating existing results").
+ * profile active. No dependent results are invalidated: the rule is to
+ * "avoid invalidating existing results".
  *
  * Allowed input states:
  *
