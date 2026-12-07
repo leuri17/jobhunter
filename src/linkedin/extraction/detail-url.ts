@@ -4,7 +4,7 @@ import { DetailUrlBuildError } from './errors.js';
  * Build the canonical dedicated-page URL for a LinkedIn job
  *
  * The URL is DERIVED from the `sourceJobId` (never scraped) and
- * is the input to `BrowserSession.openFallbackPage` ('s
+ * is the input to `BrowserSession.openFallbackPage` (the pipeline
  * orchestrator owns the lifecycle).
  *
  * Per Plan Task 4 + Open Question 5: the regex requires 6+ digits.

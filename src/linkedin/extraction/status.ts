@@ -11,8 +11,8 @@ import type { ExtractionFieldSet } from './state.js';
  *                    with the populated fields and a `'partial'`
  *                    status — no automatic retry.
  *
- * `'failed'` is reserved for the no-`sourceJobId` case (
- * owns this — no `jobs` row is ever created). The status
+ * `'failed'` is reserved for the no-`sourceJobId` case (no `jobs`
+ * row is ever created). The status
  * calculator never returns `'failed'`; the orchestrator surfaces
  * it for hard per-job failures (panel + dedicated both broken).
  *

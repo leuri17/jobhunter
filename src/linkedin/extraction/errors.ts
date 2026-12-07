@@ -21,7 +21,7 @@ import type { RequiredField } from './state.js';
  *
  * Per AGENTS.md §10: typed errors only at the domain boundary.
  *
- * All exit codes are `ExitCode.Fatal = 1` per .
+ * All exit codes are `ExitCode.Fatal = 1`.
  */
 
 /**
@@ -58,8 +58,7 @@ export class PanelExtractionError extends LinkedInExtractionError {
  * Panel title anchor's `href` does not match the selected
  * `sourceJobId` after the bounded retry loop. The
  * orchestrator catches this and falls back to the dedicated page
- * ( — "The panel shows another job" is one of the
- * fallback conditions).
+ * (a swapped panel is one of the fallback conditions).
  *
  * `expectedSourceJobId` / `actualSourceJobId` are the canonical
  * field names used in `extractionAttempts.errorMetadata`. The

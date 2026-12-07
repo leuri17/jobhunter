@@ -7,7 +7,7 @@
  * card on the search-results page. After the fields land, the
  * parser verifies that the panel title anchor's `href` matches the
  * selected `sourceJobId` so a swapped
- * panel ("the panel shows another job" per ) is caught
+ * panel ("the panel shows another job") is caught
  * and surfaces a typed `PanelJobIdMismatchError` for the orchestrator
  * to fall back to the dedicated page.
  *
@@ -52,8 +52,7 @@ export const PANEL_VERIFY_RETRY_MS = 500;
 
 /**
  * Time budget for the description container to become visible after
- * the click. 10s matches the spec's `detailPanelMs` ceiling
- * ( — "the description container's visibility").
+ * the click. 10s matches the `detailPanelMs` ceiling.
  */
 export const PANEL_DESCRIPTION_WAIT_MS = 10_000;
 
@@ -119,9 +118,8 @@ export async function parsePanel(
   }
 
   // Step 2: verify the panel title anchor's href matches `expectedId`
-  // ( — Oracle Finding 2: read from
-  // `panel.titleAnchor`, NOT `fields.title`). Throws on mismatch /
-  // cancellation / exhaustion.
+  // (read from `panel.titleAnchor`, NOT `fields.title`). Throws on
+  // mismatch / cancellation / exhaustion.
   await verifyPanelHrefMatches({
     page,
     expectedId: options.sourceJobId,
@@ -249,8 +247,8 @@ async function readFieldText(locator: Locator): Promise<string | null> {
 /**
  * Pause for `ms` milliseconds. Used between the bounded retry
  * attempts in `verifyPanelHrefMatches`. Tests that want a
- * deterministic clock can override this via dependency injection
- * in  — for , the simple `setTimeout` is fine because
+ * deterministic clock can override this via dependency injection.
+ * The simple `setTimeout` is fine because
  * Vitest's fake timers are not in use here.
  */
 function pause(ms: number): Promise<void> {
