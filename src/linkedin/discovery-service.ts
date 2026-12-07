@@ -14,8 +14,8 @@
  *   8. `updateSearchStatus` with the final status.
  *
  * The orchestrator NEVER calls `browserSession.launch()` or
- * `browserSession.close()` — that's 's run-level lifecycle
- * (per Plan Required Finding #1).
+ * `browserSession.close()` — that's the pipeline orchestrator's
+ * run-level lifecycle.
  *
  * On typed `LinkedInScraperError`: `diagnosticManager.recordScraperError`
  * is called BEFORE `closePage` (so the screenshot captures the live
@@ -378,7 +378,7 @@ export class LinkedInDiscoveryService {
     const completedAt = this.now().toISOString();
 
     // Capture diagnostics first. The manager catches the page/context
-    // via `DiagnosticInput` (extended in ). The screenshot +
+    // via `DiagnosticInput`. The screenshot +
     // trace strategies need the live page; the no-op strategies
     // (stack-trace, current-url) need only the scope + currentUrl.
     try {

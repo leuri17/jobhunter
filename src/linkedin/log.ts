@@ -1,9 +1,9 @@
 /**
  * LinkedIn scraper structured-log seam.
  *
- *  ships a minimal placeholder: the `LinkedInScraperLogger`
+ * This module ships a minimal placeholder: the `LinkedInScraperLogger`
  * interface + a `noopLinkedInScraperLogger` default + the production
- * `pinoLinkedInScraperLogger` adapter. 's Task 10 may extend
+ * `pinoLinkedInScraperLogger` adapter. Later work may extend
  * this module with additional events (e.g. `page.lifecycle`,
  * `cancel.received`); the public surface stays backward-compatible.
  *

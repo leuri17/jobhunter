@@ -1,6 +1,5 @@
 /**
- * Playwright-backed `BrowserSession` implementation (,
- *   /  / ).
+ * Playwright-backed `BrowserSession` implementation.
  *
  * **This is the only file in `src/linkedin/` that imports `playwright`
  * at runtime.** The boundaries test
@@ -8,9 +7,8 @@
  * other file in `src/linkedin/` either uses `import type` or has no
  * Playwright reference at all.
  *
- * Lifecycle ownership (per Plan  / Required Finding #1 in
- * the bounded remediation pass):
- *   - `launch()` / `close()` are owned by 's run-level
+ * Lifecycle ownership:
+ *   - `launch()` / `close()` are owned by the pipeline's run-level
  *     orchestrator. The session is fresh per pipeline run
  *     invocation (one context, no persistent profile).
  *   - `openPage()` / `closePage()` are the per-search page lifecycle.
@@ -108,8 +106,9 @@ export class PlaywrightBrowserSession implements BrowserSession {
 
   /**
    * Close the context first, then the browser. Idempotent: a second
-   * call is a no-op. The caller is 's run-level try/finally
-   * — the per-search loop in `discover()` does NOT call this.
+   * call is a no-op. The caller is the pipeline orchestrator's
+   * run-level try/finally — the per-search loop in `discover()`
+   * does NOT call this.
    */
   async close(): Promise<void> {
     if (!this.launched) return;
@@ -191,7 +190,7 @@ export class PlaywrightBrowserSession implements BrowserSession {
    * `BrowserCapacityExceededError` if a fallback is already open
    * the single-active-fallback invariant is a hard contract.
    *
-   * 's scope:  never calls this;  will.
+   * Only the extraction service calls this; the discovery loop never does.
    *
    * URL validation is NOT done here — the orchestrator
    * constructs `/jobs/view/<id>/` URLs from `Repositories.jobs.sourceJobId`.

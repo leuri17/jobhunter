@@ -21,14 +21,14 @@
 import type { Browser, BrowserContext, Page, Request, Route } from 'playwright';
 
 /**
- * Per-Plan  /  / :
- *   - `launch()` / `close()` are owned by 's run-level orchestrator.
- *     's `discover()` NEVER calls them.
+ * Three lifecycles:
+ *   - `launch()` / `close()` are owned by the pipeline's run-level
+ *     orchestrator. The discovery service's `discover()` NEVER calls them.
  *   - `openPage()` / `closePage()` are the per-search page lifecycle.
  *     The orchestrator wraps each `discover()` call in a
  *     `try { ... } finally { closePage(page) }`.
  *   - `openFallbackPage()` / `closeFallbackPage()` are forward-compat
- *     for 's dedicated-page fallback. The session
+ *     for the extraction service's dedicated-page fallback. The session
  *     enforces a single-active-fallback invariant and throws
  *     `BrowserCapacityExceededError` on the second concurrent call.
  *   - `withRoute()` registers a `context.route()` interceptor.
@@ -36,14 +36,14 @@ import type { Browser, BrowserContext, Page, Request, Route } from 'playwright';
  *     for hermetic fixture rotation).
  */
 export interface BrowserSession {
-  /** Run-level launch. Owned by 's orchestrator. */
+  /** Run-level launch. Owned by the pipeline orchestrator. */
   launch(): Promise<{ browser: Browser; context: BrowserContext }>;
-  /** Run-level close. Owned by . Idempotent. */
+  /** Run-level close. Owned by the pipeline orchestrator. Idempotent. */
   close(): Promise<void>;
   /** Per-search page lifecycle. */
   openPage(url: string): Promise<Page>;
   closePage(page: Page): Promise<void>;
-  /** Forward-compat for 's dedicated-page fallback. */
+  /** Forward-compat for the extraction service's dedicated-page fallback. */
   openFallbackPage(url: string): Promise<Page>;
   closeFallbackPage(page: Page): Promise<void>;
   /** Network interception (used by integration tests + future cache layer). */

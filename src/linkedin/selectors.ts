@@ -1,5 +1,5 @@
 /**
- * Centralised LinkedIn selector map (,  +  §22).
+ * Centralised LinkedIn selector map.
  *
  * Pure data — no Playwright import. Replace selectors here when the
  * LinkedIn DOM drifts; the orchestrator's `recordScraperError` calls
@@ -14,10 +14,10 @@
  * scripts can compare versions to know which saved fixture HTML
  * needs re-saving.
  *
- * Per the  brief + : card discovery walks multiple
- * fallback selectors (LinkedIn renders both old and new DOM shapes
- * during A/B rollouts).  adds the `panel.*` + `dedicated.*`
- * groups used by 's job-detail parsers.
+ * Card discovery walks multiple fallback selectors (LinkedIn renders
+ * both old and new DOM shapes during A/B rollouts). The `panel.*` +
+ * `dedicated.*` groups are used by the extraction service's
+ * job-detail parsers.
  */
 export const LINKEDIN_SELECTORS_MAP_VERSION = 3 as const;
 
