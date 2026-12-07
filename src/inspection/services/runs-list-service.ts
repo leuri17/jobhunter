@@ -15,7 +15,7 @@ import type { RunListRow } from '../state.js';
 import type { Repositories } from '../../persistence/repositories/index.js';
 import type { PipelineRunRow } from '../../persistence/repositories/pipeline-runs.js';
 
-/** Default limit per  (`runTopN` default). */
+/** Default limit (`runTopN` default). */
 const DEFAULT_RUNS_LIST_LIMIT = 20;
 
 export interface RunsListServiceOptions {

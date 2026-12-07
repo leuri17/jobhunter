@@ -1,13 +1,12 @@
 /**
- * State vocabulary for  — inspection tables and JSON output
+ * State vocabulary for inspection tables and JSON output
  *
  * The shapes below are the typed contract between the inspection
  * service layer and the formatter + JSON-schema layers
  * (this wave). Pure TypeScript types — no runtime values, no I/O.
  *
- * The 9-state job-list vocabulary mirrors  exactly; the
- * `JobListRow` discriminated union captures the per-state column
- * shape documented in . The `RunListRow` /
+ * The `JobListRow` discriminated union captures the 9-state job-list
+ * vocabulary and the per-state column shape. The `RunListRow` /
  * `RunShowPayload` shapes mirror the same pattern for pipeline
  * runs.
  *
@@ -24,7 +23,7 @@ export const INSPECTION_SCHEMA_VERSION = 1 as const;
 export type InspectionSchemaVersion = typeof INSPECTION_SCHEMA_VERSION;
 
 /**
- * The 9 job-list states documented in . Each state
+ * The 9 job-list states. Each state
  * produces a `JobListRow` variant with a distinct column shape.
  *
  * - `all`            — every canonical job row (deduplicated).
@@ -217,7 +216,7 @@ export interface JobListResult {
  * Full payload for `jobs show <job-id>`.
  * Captures the full job row + discovery history + current filter +
  * current score + timestamps. The description and explanation are
- * NEVER truncated ( — "preserve full stored values").
+ * NEVER truncated ("preserve full stored values").
  */
 export interface JobShowPayload {
   readonly id: string;
