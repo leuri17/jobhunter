@@ -283,7 +283,7 @@ export function classifySources(input: ClassifySourcesInput): InitStepReport {
  * `classifyExtract` returns:
  *  - `complete` when a draft exists and at least one source is usable.
  *  - `incomplete` with `reason: 'ai_provider_key_missing'` when the key is
- *    absent (skip-not-fail per  + Finding 4a).
+ *    absent (skip-not-fail).
  *  - `incomplete` with `reason: null` when no draft exists but the key
  *    is present and at least one source is usable.
  *  - `not_started` when no usable source exists yet (the orchestrator
