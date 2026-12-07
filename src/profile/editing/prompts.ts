@@ -32,7 +32,7 @@ import type { CollectionSection } from './validation.js';
 
 /* ----------------------------- Prompt inputs ----------------------------- */
 
-/** Input passed to `editScalar`. Mirrors  scalar editing rules. */
+/** Input passed to `editScalar`. */
 export interface ScalarEditPrompt {
   readonly section: 'basics' | 'derived';
   readonly field: string;

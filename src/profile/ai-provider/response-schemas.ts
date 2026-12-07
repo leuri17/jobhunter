@@ -30,8 +30,7 @@ import { STRUCTURED_OUTPUT_SCHEMA_VERSION } from './structured-output.js';
  * Cross-module dependency: `src/scoring/schema.ts` is imported here so
  * the AiProvider client surface can serve scoring requests. The dependency
  * flows one way — `src/scoring/` does NOT import from
- * `src/profile/ai-provider/`. The scoring module is otherwise self-contained
- * and is consumed by `src/scoring/service.ts` in .
+ * `src/profile/ai-provider/`. The scoring module is otherwise self-contained.
  */
 export interface ResponseSchemaEntry {
   readonly schema: Record<string, unknown>;

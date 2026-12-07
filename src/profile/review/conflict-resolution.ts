@@ -11,7 +11,7 @@
  * Resolution therefore requires the editor to pass the affected entity
  * id explicitly via the `entityId` parameter.
  *
- * Conflict types covered ( post-processor prefixes):
+ * Conflict types covered, by prefix:
  *
  *   - work_experience.*     → profile.experience[i]
  *   - language.*            → profile.languages[i]

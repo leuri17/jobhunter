@@ -142,8 +142,7 @@ const RESPONSE_SCHEMA_NAME = 'ExtractedProfile';
  * Default upper bound on the total UTF-8 size of all source `extractedText`
  * values that one extraction request is allowed to carry. We fail loud
  * (`ProfileExtractionInputTooLargeError`) above this rather than silently
- * truncate the input, in line with 's posture applied to the
- * extraction surface.
+ * truncate the input.
  *
  * 1,000,000 bytes ≈ 250k tokens for English-heavy UTF-8 inputs. Tunable
  * per call site via `ProfileExtractionServiceOptions.inputByteLimit`.

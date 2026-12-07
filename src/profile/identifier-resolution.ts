@@ -4,7 +4,7 @@
  * Accepts either of the two documented CLI forms:
  *
  * 1. `profile_<int>`            — the integer primary key with the standard
- *                                  `profile_` prefix ( example:
+ *                                  `profile_` prefix (for example:
  *                                  `profile_3`).
  * 2. `profile_<profileId>`      — the human-friendly id stored inside the
  *                                  persisted `ProfessionalProfile.id` field.

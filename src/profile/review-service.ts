@@ -1,5 +1,5 @@
 /**
- * ProfileReviewService — read-side application service for
+ * ProfileReviewService — read-side application service for profile review.
  *
  * Two operations:
  *
