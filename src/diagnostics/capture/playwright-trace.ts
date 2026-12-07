@@ -9,7 +9,7 @@ import type { CaptureContext, CaptureResult, CaptureStrategy } from './types.js'
 /**
  * Playwright-backed trace capture.
  *
- * Replaces the  stub (`capture/playwright-trace.ts:11`).
+ * Replaces the earlier stub.
  * Reads the live `BrowserContext` from `CaptureContext.browserContext`
  * (populated by `DiagnosticManager.recordScraperError` from
  * `DiagnosticInput.browserContext`). When the context is absent
@@ -25,9 +25,8 @@ import type { CaptureContext, CaptureResult, CaptureStrategy } from './types.js'
  * then writes the Buffer to the diagnostics directory + inserts the
  * `diagnosticArtifacts` row.
  *
- *  deviation from the plan's `Deps` closure pattern: the brief
- * asked for the browser context to flow through `CaptureContext`
- * rather than a constructor-injected `getContext()` closure.
+ * The browser context flows through `CaptureContext` rather than a
+ * constructor-injected `getContext()` closure.
  */
 export class LinkedInPlaywrightTraceCapture implements CaptureStrategy {
   readonly artifactType = 'playwright_trace' as const;
