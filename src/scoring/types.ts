@@ -1,7 +1,7 @@
 /**
- * Shared scoring types for .
+ * Shared scoring types.
  *
- * The 7 scoring categories from  are the foundation of the
+ * The 7 scoring categories are the foundation of the
  * rubric, the formula, the Zod structured-output schema, and the score
  * fingerprint. They are declared here (rather than inside `state.ts`)
  * so the Zod schema in `./schema.ts` can import the values without

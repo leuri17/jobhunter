@@ -2,10 +2,10 @@ import type { ScoringStructuredOutput } from './schema.js';
 import type { ScoringCategory } from './types.js';
 
 /**
- * State vocabulary for  — LinkedIn scoring
+ * State vocabulary for LinkedIn scoring
  *
  * The shapes below are the typed contract between `service.ts`
- * and 's pipeline orchestrator. Pure TypeScript types
+ * and the pipeline orchestrator. Pure TypeScript types
  * — no runtime values, no I/O.
  *
  * The overall scoring state vocabulary version. Bump on any
@@ -73,7 +73,7 @@ export interface ScoringBatchOutcome {
   };
 }
 
-/** Per-job entry in the `ScoringPlan` consumed by 's confirmation UI. */
+/** Per-job entry in the `ScoringPlan` consumed by the confirmation UI. */
 export interface ScoringPlanEntry {
   readonly jobId: number;
   readonly sourceJobId: string;
@@ -83,7 +83,7 @@ export interface ScoringPlanEntry {
   readonly reason: string | null;
 }
 
-/** Data structure that the  orchestrator uses for the confirmation UI. */
+/** Data structure that the pipeline orchestrator uses for the confirmation UI. */
 export interface ScoringPlan {
   readonly schemaVersion: LinkedinScoringSchemaVersion;
   readonly runId: number;
