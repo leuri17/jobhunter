@@ -5,8 +5,8 @@ import { SeniorityLevelSchema } from '../profile/schema.js';
 /**
  * On-disk global filter configuration schema.
  *
- * The schema pins `schemaVersion` to the literal `1` and is `.strict()` per
- * AGENTS.md §6 — unknown fields are rejected at the persisted boundary.
+ * The schema pins `schemaVersion` to the literal `1` and is `.strict()`
+ * per AGENTS.md §6 — unknown fields are rejected at the persisted boundary.
  *
  * `seniority.maximum` is `SeniorityLevel | null` (`null` means "no cap"). The
  * enum itself is re-exported from `src/profile/schema.ts`: we

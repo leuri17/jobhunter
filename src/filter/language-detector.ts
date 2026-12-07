@@ -7,8 +7,7 @@ import {
 } from './language-patterns.js';
 
 /**
- * Deterministic language-requirement detection from job descriptions
- * (; ).
+ * Deterministic language-requirement detection from job descriptions.
  *
  * The detector scans the normalized description for occurrences of each
  * slug in the union of `input.acceptedLanguages` and `KNOWN_LANGUAGES`
@@ -66,10 +65,9 @@ import {
  *   - `required`, `mandatory` clearly mean requirement.
  *   - `desirable`, `preferred` clearly mean preference.
  *
- * The evaluator (Task 6) treats `ambiguous` matches with the same
- * abstention logic as `reference` matches per  ("Abstain when
- * wording cannot be classified reliably. Abstention must not reject the
- * job.").
+ * The evaluator treats `ambiguous` matches with the same abstention
+ * logic as `reference` matches ("Abstain when wording cannot be
+ * classified reliably. Abstention must not reject the job.").
  *
  * Domain-boundary note (AGENTS.md §5, §9): this module imports only
  * `keyword-normalize.js` and `name-normalize.js`. It is a pure helper

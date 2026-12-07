@@ -21,7 +21,7 @@ import { type ProfessionalProfile } from '../profile/schema.js';
  *   - the SHA-256 of the normalized filter configuration, via
  *     `calculateFilterConfigContentHash`;
  *   - the relevant effective profile values (the "profile slice"), trimmed
- *     to the fields the  +  fingerprint must reflect:
+ *     to the fields the fingerprint must reflect:
  *       - `derived.likelySeniority.effectiveValue`
  *       - `derived.primaryRoles.effectiveValue`
  *       - `derived.primaryDomains.effectiveValue`

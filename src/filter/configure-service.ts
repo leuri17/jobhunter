@@ -19,7 +19,7 @@
  *
  *   1. Load the active approved profile via
  *      `profileVersions.findActiveApproved()`. If absent, throw
- *      `NoActiveProfileError` — this is the  first-run gate
+ *      `NoActiveProfileError` — this is the first-run gate
  *      and is checked BEFORE the config check.
  *   2. Load the existing active config via
  *      `filterConfigurations.findActive()` (may be `null`).
