@@ -36,7 +36,7 @@ import type {
   JobRow,
 } from '../../persistence/repositories/jobs.js';
 
-/** Maximum limit the service allows (matches  default `50`). */
+/** Maximum limit the service allows (default `50`). */
 const DEFAULT_LIMIT = 50;
 
 /** Internal: validation envelope returned by `validateInput`. */
@@ -78,7 +78,7 @@ export class JobsListService {
    * documented refinements.
    *
    * Throws `InspectionValidationError` for invalid `limit`,
-   * `minScore`, or `run` inputs (per ). The service
+   * `minScore`, or `run` inputs. The service
    * treats the input as fail-fast — every invalid refinement is
    * surfaced BEFORE any DB query so the sidecar's HTTP error
    * mapping (`InvalidUsage` = 2) is deterministic.
@@ -161,7 +161,7 @@ export class JobsListService {
     if (runId === null) {
       // Without `runId`, the failed state is empty (the table is
       // indexed by pipelineRunId; a global scan would require a
-      // new repository method not in scope for ).
+      // new repository method not in scope.
       return [];
     }
     const errors = await this.repositories.jobs.listDiscoveryErrorsByRun(runId);

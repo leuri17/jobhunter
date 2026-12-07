@@ -1,5 +1,5 @@
 /**
- * Typed inspection errors for .
+ * Typed inspection errors.
  *
  * Mirrors the existing `ProfileLifecycleError` /
  * `InvalidProfileIdentifierError` pattern from
@@ -80,7 +80,7 @@ export class InspectionNotFoundError extends InspectionError {
 /**
  * Raised when a referenced row's dependent row is missing
  * (e.g. a job row references a `pipelineRunId` that has been
- * deleted). Mirrors 's `Fatal` pattern for data-integrity
+ * deleted). Mirrors the `Fatal` pattern for data-integrity
  * bugs.
  */
 export class InspectionResourceNotFoundError extends InspectionError {

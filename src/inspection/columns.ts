@@ -4,7 +4,7 @@
  * Pure helper. The output of `selectColumns` drives both the
  * human-readable table formatter (`formatJobListTable`) and the
  * width-aware truncation logic in `truncate.ts`. The fixed
- * headers + priorities per state are the documented column order
+ * headers + priorities per state are the documented column order;
  * the priority list controls which columns are
  * dropped first when the terminal is narrow.
  *
@@ -15,9 +15,8 @@
  *
  * The `ID` column is always priority `0`; `Score` is always `1`;
  * `Title` is always `2`. The remaining priorities are assigned to
- * make the  drop order fall out naturally (e.g. for
- * For the scored view, `Location` and `First discovered` drop before
- * `Title` / `Company`).
+ * make the drop order fall out naturally (e.g. for the scored view,
+ * `Location` and `First discovered` drop before `Title` / `Company`).
  */
 
 import { InspectionValidationError } from './errors.js';
@@ -85,7 +84,7 @@ export const HEADERS_BY_STATE: Record<JobListState, readonly string[]> = {
  *   - For the scored view, `Score` is priority `1`; `Title` is `2`;
  *     `Company` is `3`; `Location` is `4`; `First discovered` is
  *     `5` — so a narrow terminal drops `Location` + `First discovered`
- *     before `Title` / `Company` (the  test).
+ *     before `Title` / `Company`.
  */
 export const PRIORITY_BY_STATE: Record<JobListState, readonly number[]> = {
   // ID(0) Extraction(4) Filter(5) ScoreStatus(2) Score(1) Title(2) Company(3) Location(4) FirstDiscovered(5)
