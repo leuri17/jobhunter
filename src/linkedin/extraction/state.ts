@@ -1,22 +1,22 @@
 /**
- * State vocabulary for  — LinkedIn job-detail extraction
+ * State vocabulary for LinkedIn job-detail extraction.
  * The shapes below are the typed contract
- * between `service.ts` and 's pipeline orchestrator.
+ * between `service.ts` and the pipeline orchestrator.
  *
  * Per AGENTS.md §5 / §9: domain code does not import Playwright,
  * Drizzle directly, the `openai` SDK, or
  * Pino directly. This file is a pure vocabulary module — it has
  * no side effects and no imports beyond the single constant below.
  *
- * Per Plan : `ExtractionKind` includes `'complete' |
+ * `ExtractionKind` includes `'complete' |
  * 'partial' | 'failed' | 'skipped' | 'cancelled'`. `'failed'` is
- * reserved for the no-`sourceJobId` case ( owns the
- * `discoveryErrors` row); 's orchestrator may surface it
+ * reserved for the no-`sourceJobId` case (a `discoveryErrors` row,
+ * never a `jobs` row); the pipeline orchestrator may surface it
  * for per-job hard failures (panel + dedicated both broken).
  *
- * Per Plan : `ExtractionOutcome` is the
+ * `ExtractionOutcome` is the
  * per-job return shape; `ExtractionBatchOutcome` aggregates the
- * per-search totals consumed by 's run summary.
+ * per-search totals consumed by the run summary.
  */
 
 /** Bumped when the shape vocabulary changes; consumers gate migrations on this. */
@@ -83,7 +83,7 @@ export interface ExtractionOutcome {
 }
 
 /**
- * Aggregated per-search outcome. 's
+ * Aggregated per-search outcome. The pipeline
  * orchestrator surfaces one of these per search execution.
  * `totals` counts per-job `kind` values for at-a-glance run
  * summary rendering.

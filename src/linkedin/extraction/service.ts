@@ -15,13 +15,13 @@
  *   5. Compute status via `computeExtractionStatus`.
  *   6. Atomic update: `extractionAttempts` insert +
  *      `jobs` update + `discoveryEvents` patch — all inside a
- *      single sync `db.transaction(...)` (,
- *      AGENTS.md §6 + Reconciler fact on per-job atomicity).
+ *      single sync `db.transaction(...)`
+ *      (AGENTS.md §6 + Reconciler fact on per-job atomicity).
  *   7. Close the dedicated fallback page in `try/finally`.
  *
  * The orchestrator NEVER calls `browserSession.launch()` or
- * `browserSession.close()` — that's 's run-level lifecycle
- * (mirrors 's `LinkedInDiscoveryService`).
+ * `browserSession.close()` — that's the pipeline orchestrator's run-level
+ * lifecycle (the same holds for `LinkedInDiscoveryService`).
  *
  * Per AGENTS.md §5: this file imports Playwright TYPES only; runtime
  * Playwright values flow via the `BrowserSession` seam. Drizzle is
@@ -30,7 +30,7 @@
  * `Repositories.transact` callback is sync, so the only runtime use
  * is the typed `tx.update(...)` / `tx.insert(...)` calls that drive
  * the per-job atomic transaction. The boundaries test
- * (`tests/extraction/boundaries.test.ts` in ) treats the
+ * (`tests/extraction/boundaries.test.ts`) treats the
  * type-only Playwright import as an allow-list carve-out; the
  * Drizzle imports stay at the schema-table level (NOT the
  * `drizzle-orm` runtime helpers).
@@ -133,11 +133,10 @@ export class LinkedInExtractionService {
   private readonly browserSession: BrowserSession;
   // The diagnosticManager is held for future per-job typed-error
   // diagnostics (wires `recordScraperError` into the
-  // `extractOne` failure path). For  the orchestrator
+  // `extractOne` failure path). The orchestrator
   // surfaces per-job failures as outcomes, not typed errors that
   // cross the boundary; the diagnosticManager is accepted so the
-  // constructor signature matches the plan + the  tests do
-  // not need to change.
+  // tests do not need to change.
   private readonly diagnosticManager: DiagnosticManager;
   private readonly logger: LinkedInExtractionLogger;
   private readonly config: LinkedInExtractionServiceOptions['config'];
@@ -151,7 +150,7 @@ export class LinkedInExtractionService {
     this.config = options.config;
     this.now = options.now ?? (() => new Date());
     // DiagnosticManager is referenced so the typed field stays
-    // available for  without an "unused variable" lint.
+    // available for future use without an "unused variable" lint.
     void this.diagnosticManager;
   }
 
@@ -222,9 +221,8 @@ export class LinkedInExtractionService {
         });
         outcomes.push({ method: 'search_detail_panel', fields, error: null });
       } catch (panelError) {
-        // Record the panel attempt as a failure ( + the
-        // plan's per-method extractionAttempts invariant — every
-        // attempted method gets a row regardless of success).
+        // Record the panel attempt as a failure: every attempted
+        // method gets a row regardless of success.
         outcomes.push({
           method: 'search_detail_panel',
           fields: EMPTY_FIELDS,
@@ -307,9 +305,9 @@ export class LinkedInExtractionService {
       searchExecution.id,
     );
     if (event === null) {
-      // Data-integrity bug:  always inserts a
+      // Data-integrity bug: `recordNewJob` always inserts a
       // discoveryEvent alongside the job row. The orchestrator
-      // surfaces a typed error so  can decide to abort
+      // surfaces a typed error so the caller can decide to abort
       // the run.
       throw new Error(
         `extractOne: no discovery event found for jobId=${job.id}, searchExecutionId=${searchExecution.id}`,
@@ -409,8 +407,8 @@ export class LinkedInExtractionService {
   /**
    * Process a batch of jobs sequentially. The
    * orchestrator NEVER calls `browserSession.launch()` /
-   * `browserSession.close()` — those belong to 's run-level
-   * lifecycle (Required Finding #1).
+   * `browserSession.close()` — those belong to the pipeline orchestrator's
+   * run-level lifecycle.
    *
    * Cancellation is `AbortSignal`-driven: the signal is checked
    * between iterations. A failure in one job does NOT terminate the

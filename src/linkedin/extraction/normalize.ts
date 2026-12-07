@@ -1,6 +1,6 @@
 /**
  * Pure text normalizer for the panel + dedicated-page description
- * HTML (, ,  addendum).
+ * HTML.
  *
  * Strips presentation HTML, normalizes whitespace, preserves
  * paragraph + list boundaries, and strips the
@@ -103,7 +103,7 @@ export function normalizeText(input: string): string {
 }
 
 /**
- * Validate that a normalized field is non-empty (
+ * Validate that a normalized field is non-empty:
  * every required field must contain non-whitespace text after
  * normalization). Returns `false` for `null`, the empty string,
  * whitespace-only strings, and HTML whose text normalizes to
