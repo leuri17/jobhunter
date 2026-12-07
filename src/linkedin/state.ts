@@ -2,7 +2,7 @@
  * State vocabulary for  — LinkedIn result discovery.
  *
  * The shapes below are the typed contract between `discovery-service.ts`
- * and 's pipeline orchestrator. They are pure
+ * and the pipeline orchestrator. They are pure
  * TypeScript types (no runtime values, no I/O), so this file has no
  * side effects and no imports beyond the single type import below.
  *
@@ -11,7 +11,7 @@
  * file is a pure vocabulary module — it imports only a type from the
  * persistence barrel.
  *
- * Per the deepwork  / Plan Task 1: the orchestrator's per-card
+ * The orchestrator's per-card
  * error shape lives here (not on `LinkedInScraperError`); per-card errors
  * are NOT thrown — they are surfaced via `SearchDiscoveryOutcome.errors`
  * and persisted to the `discoveryErrors` table by the orchestrator.
@@ -39,7 +39,7 @@ export const AVAILABLE_METADATA_MAX_BYTES = 2048;
  * `data-occludable-job-id` attribute nor a parseable
  * `/jobs/view/<digits>/` href are preserved in the loop output with
  * `sourceJobId: null` so the orchestrator can write a `discoveryErrors`
- * row (per Plan  / ).
+ * row.
  */
 export interface DiscoveredCard {
   /** LinkedIn numeric job ID (canonical source identifier). `null` for unparseable anchors. */
@@ -71,10 +71,10 @@ export interface OverlayDescriptor {
 }
 
 /**
- * Browser capacity contract (Plan  + ).
+ * Browser capacity contract.
  * `BrowserSession` tracks this; the orchestrator opens at most one page
- * per `discover()` invocation and never opens a fallback page in
- * ( owns dedicated-page fallback).
+ * per `discover()` invocation; the extraction service owns the
+ * dedicated-page fallback.
  */
 export interface BrowserCapacity {
   readonly activePages: number;
@@ -93,9 +93,9 @@ export type OverlayDismissalResult =
 
 /**
  * Outcome of the bounded load-more loop. Returned by `loadMoreResults`
- * (, this task). The orchestrator decides whether `kind:
+ * The orchestrator decides whether `kind:
  * 'exhausted'` / `kind: 'no-progress'` surface a soft warning or a
- * `LoadMoreLoopExhaustedError` (Plan ).
+ * `LoadMoreLoopExhaustedError`.
  */
 export type LoadMoreOutcome =
   | {
@@ -171,14 +171,14 @@ export interface DiscoveredCardError {
 
 /**
  * Top-level result returned by `LinkedInDiscoveryService.discover(...)`.
- * Consumed by 's pipeline orchestrator. The orchestrator
+ * Consumed by the pipeline orchestrator. The orchestrator
  * maps this into `searchExecutions` + `discoveryEvents` +
  * `discoveryErrors` via `Repositories.pipelineRuns.updateSearchStatus`
  * and the per-card insert path.
  */
 export interface SearchDiscoveryOutcome {
   readonly schemaVersion: LinkedinDiscoverySchemaVersion;
-  /** LinkedIn-side numeric ID of the search execution row ( owns the row). */
+  /** LinkedIn-side numeric ID of the search execution row (owned by the pipeline orchestrator). */
   readonly searchExecutionId: number;
   /** Final status to apply to `searchExecutions.finalStatus`. */
   readonly finalStatus: SearchExecutionStatus;
@@ -189,8 +189,8 @@ export interface SearchDiscoveryOutcome {
   /** Number of re-discovered jobs (already in `jobs` table). */
   readonly existingJobs: number;
   /**
-   * Per-card errors written to `discoveryErrors` ( owns the
-   * rows;  surfaces them in the run summary).
+   * Per-card errors written to `discoveryErrors` (the pipeline
+   * orchestrator owns the rows and surfaces them in the run summary).
    */
   readonly errors: readonly DiscoveredCardError[];
   /** Diagnostic artifact IDs produced during the search. */
@@ -211,9 +211,9 @@ export function createLoadMoreState(): LoadMoreState {
  * Truncate a card-metadata record to fit within `AVAILABLE_METADATA_MAX_BYTES`
  * (UTF-8) by dropping whole keys in the order they were declared until
  * the size fits. Returns `null` when the input is null or every value
- * is empty. Pure: no I/O, no `Redactor` (redaction is added in ).
+ * is empty. Pure: no I/O, no `Redactor`.
  *
- *  ships the size-cap logic without the redaction pass;
+ * This module ships the size-cap logic without the redaction pass;
  * (`truncate-metadata.ts`) wires `Redactor` from `src/diagnostics/redactor.ts`.
  */
 export function truncateAvailableMetadata(

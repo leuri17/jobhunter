@@ -1,5 +1,5 @@
 /**
- * Minimal `Page`-shaped object for tests ( + D).
+ * Minimal `Page`-shaped object for tests.
  *
  * The real Playwright `Page` interface has ~80 methods. Tests only
  * touch a handful: `url()`, `close()`, `goto()`, `locator()`, and

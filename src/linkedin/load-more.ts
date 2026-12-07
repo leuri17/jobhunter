@@ -13,8 +13,8 @@
  *
  * The function is PURE on its inputs (no I/O outside Playwright). It
  * returns a typed `LoadMoreOutcome` so the orchestrator can decide
- * whether to surface a `LoadMoreLoopExhaustedError` (Plan  +
- *  — soft warning; the search has still produced
+ * whether to surface a `LoadMoreLoopExhaustedError` (a soft warning;
+ * the search has still produced
  * `totalCardsDiscovered`).
  *
  * Each iteration issues ONE CDP round-trip to read every card's
@@ -25,8 +25,8 @@
  * single biggest Playwright-side cost on long lists (audit H14).
  *
  * Imports `Page` and `Locator` as TYPES only — runtime Playwright
- * values flow through `BrowserSession` in .  exercises
- * this module via inline fakes in `tests/linkedin/load-more.test.ts`.
+ * values flow through `BrowserSession`. Inline fakes in
+ * `tests/linkedin/load-more.test.ts` exercise this module.
  */
 import type { Page, Locator, Response } from 'playwright';
 
@@ -358,6 +358,6 @@ export type { LoadMoreOutcome, LoadMoreState };
 /**
  * Public alias for `discoverAllCards`. The plan + brief use
  * `loadMoreResults` as the canonical name; `discoverAllCards` is
- * preserved as a backward-compatible alias for  test callers.
+ * preserved as a backward-compatible alias for test callers.
  */
 export const loadMoreResults = discoverAllCards;

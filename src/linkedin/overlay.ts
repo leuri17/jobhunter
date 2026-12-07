@@ -11,8 +11,8 @@
  * boundary.
  *
  * Imports `Page` and `Locator` as TYPES only — the runtime values flow
- * through Playwright in  (`playwright-session.ts`).
- * exercises this code via inline fakes in `tests/linkedin/overlay.test.ts`.
+ * through Playwright in `playwright-session.ts`. Inline fakes in
+ * `tests/linkedin/overlay.test.ts` exercise this code.
  */
 import type { Page, Locator } from 'playwright';
 

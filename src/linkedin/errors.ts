@@ -96,7 +96,7 @@ export class OverlayUndismissableError extends LinkedInScraperError {
 
 /**
  * Load-more loop exhausted `maxNoProgressAttempts` consecutive no-progress
- * iterations. Exit 1 — soft warning; 's orchestrator may catch
+ * iterations. Exit 1 — soft warning; the pipeline orchestrator may catch
  * and treat as success. The orchestrator surfaces this only when the
  * page still has more "load-more" controls to click (i.e. a real bug).
  */
@@ -121,8 +121,8 @@ export class BrowserLaunchError extends LinkedInScraperError {
 
 /**
  * Browser capacity contract violated — more than one fallback page
- * requested. Exit 1. Defensive:  owns the lifecycle and should
- * never hit this; 's orchestrator may hit it during fallback
+ * requested. Exit 1. Defensive: the orchestrator owns the lifecycle and
+ * should never hit this; the pipeline orchestrator may hit it during
  * extraction when the orchestrator opens two panels at
  * once.
  */
