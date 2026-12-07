@@ -48,7 +48,7 @@ export class PipelinePrerequisiteError extends PipelineLifecycleError {
 /**
  * Thrown when OPENAI_API_KEY is missing — the run cannot proceed.
  *
- * Exit code: 3 (MissingRequired) — per .
+ * Exit code: 3 (MissingRequired).
  */
 export class PipelineAiProviderKeyMissingError extends PipelinePrerequisiteError {
   constructor(
