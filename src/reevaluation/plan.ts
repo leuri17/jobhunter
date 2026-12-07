@@ -1,5 +1,5 @@
 /**
- * Pure plan aggregation for .
+ * Pure plan aggregation.
  *
  * `buildReevaluationPlan` is a TOTAL pure function: it carries its
  * inputs through to the `ReevaluationPlan` envelope and computes the
@@ -7,8 +7,8 @@
  * assembles the per-job entries + the `ScoringPlan` and passes them
  * here; this module only does the bookkeeping.
  *
- * The selection order is `jobId ASC` (mirrors  — the
- * tie-breaker documented for inspection tables). Callers MUST supply
+ * The selection order is `jobId ASC` (mirrors the tie-breaker
+ * documented for inspection tables). Callers MUST supply
  * already-sorted entries; this function does NOT re-sort.
  */
 
@@ -23,7 +23,7 @@ import { REEVALUATION_SCHEMA_VERSION } from './state.js';
 
 /**
  * Inputs to `buildReevaluationPlan`. Pure data — no I/O. The caller
- * (the  service) resolves the per-job selection + the
+ * (the reevaluation service) resolves the per-job selection + the
  * `ScoringPlan`; this module only does the aggregation.
  */
 export interface BuildReevaluationPlanInput {

@@ -1,5 +1,5 @@
 /**
- * Typed reevaluation errors for .
+ * Typed reevaluation errors.
  *
  * Mirrors the `InspectionError` / `InspectionValidationError` pattern
  * from `src/inspection/errors.ts`. The two-class hierarchy maps to the

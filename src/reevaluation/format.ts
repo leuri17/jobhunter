@@ -1,5 +1,5 @@
 /**
- * Human-readable formatters for .
+ * Human-readable formatters.
  *
  * Pure formatters. NO imports from `src/persistence/`,
  * `src/linkedin/`, `src/profile/`, `src/filter/`,
@@ -72,7 +72,7 @@ const REASON_COL_MAX = 24;
 
 /**
  * Thin pass-through that re-exports `formatScoringPlan` from
- * `src/pipeline/format.js` ( +  plan Task 4).
+ * `src/pipeline/format.js`.
  * The function exists in this module only to document the import
  * boundary — the reevaluation module reuses the existing
  * pipeline-scoring-plan renderer unchanged. The `terminalWidth`
@@ -99,8 +99,7 @@ export function formatScoringPlanForReevaluation(plan: ScoringPlan, terminalWidt
  * Adaptive truncation: when `terminalWidth` is too small to hold
  * the longest `sourceJobId`, every `sourceJobId` is truncated to
  * fit the available budget (with the standard ellipsis suffix).
- * Long `fingerprint` strings are truncated to 8 hex chars (matches
- * the  example shape).
+ * Long `fingerprint` strings are truncated to 8 hex chars.
  */
 export function formatReevaluationSummary(plan: ReevaluationPlan, terminalWidth: number): string {
   void terminalWidth; // reserved for future adaptive truncation of the summary block itself
