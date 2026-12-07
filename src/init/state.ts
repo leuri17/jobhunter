@@ -18,8 +18,8 @@ import type { ApiKeySource } from '../config/api-key.js';
 export type InitStepStatus = 'complete' | 'incomplete' | 'failed' | 'not_started';
 
 /**
- * Stable identifiers for the 10 classification prerequisites (
- * collapsed). The `INIT_STEPS` tuple below enumerates them in the order
+ * Stable identifiers for the 10 classification prerequisites.
+ * The `INIT_STEPS` tuple below enumerates them in the order
  * the orchestrator walks them. Adding a new prerequisite requires:
  *   1. Adding the literal here.
  *   2. Adding a `classify*` helper in `src/init/classify.ts`.
@@ -94,7 +94,7 @@ export interface InitStepReport {
 /**
  * Top-level summary emitted by the orchestrator. Surfaced in the
  * desktop Setup Wizard (and serialized as JSON via the sidecar
- * route). The `ready` flag is the  completion bit
+ * route). The `ready` flag is the completion bit
  * (derived, never persisted).
  */
 export interface SetupSummary {

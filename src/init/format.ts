@@ -1,5 +1,5 @@
 /**
- * Human-readable renderer for `SetupSummary` ( Minor h).
+ * Human-readable renderer for `SetupSummary`.
  *
  * Output is deterministic (same input → same output) and
  * newline-terminated per the desktop sidecar's `<line>\n` writing

@@ -3,7 +3,7 @@
  *
  * Reads the provider-scoped key (#359) for `provider` from the
  * secrets store / `process.env`. Returns `null` when the key is
- * absent ( — init treats absence as a skip-not-fail for the
+ * absent (init treats absence as a skip-not-fail for the
  * `extract` step). When present, returns a freshly constructed
  * `AiProviderClient` via `createDefaultAiProviderClient`.
  *
