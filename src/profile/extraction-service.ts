@@ -319,7 +319,7 @@ export class ProfileExtractionService {
       ],
     };
 
-    // 6-7. Call AiProvider with the  retry policy. Parse and Zod-validate
+    // 6-7. Call AiProvider with the retry policy. Parse and Zod-validate
     //      the response INSIDE the operation closure so a corrective retry
     //      (single permitted retry on `AiProviderInvalidOutputError`) can rerun
     //      the parse with a fresh response.
@@ -349,7 +349,7 @@ export class ProfileExtractionService {
         });
       }
 
-      // 7. Call AiProvider with the  retry policy. Parse and Zod-validate
+      // 7. Call AiProvider with the retry policy. Parse and Zod-validate
       //    the response INSIDE the operation closure so a corrective retry
       //    (single permitted retry on `AiProviderInvalidOutputError`) can rerun
       //    the parse with a fresh response.

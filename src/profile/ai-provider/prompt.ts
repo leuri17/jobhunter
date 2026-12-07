@@ -122,7 +122,7 @@ export interface ProfileExtractionPromptInput {
 }
 
 /**
- * Versioned profile-extraction prompt (, prompt version
+ * Versioned profile-extraction prompt (prompt version
  * `profile-extraction-prompt@v2`).
  *
  * Returns the `systemMessage` and `userMessage` that the AiProvider SDK

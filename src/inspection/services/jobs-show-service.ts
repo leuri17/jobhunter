@@ -82,8 +82,8 @@ export class JobsShowService {
       this.repositories.jobs.listExtractionAttemptsByJob(row.id),
     ]);
 
-    void attempts; // attempts feed the  test fixtures; the show
-    // payload does not surface them directly per .
+    void attempts; // attempts feed the test fixtures; the show
+    // payload does not surface them directly.
 
     // Step 4: assemble the payload from the latest active rows.
     const activeFilter = filterResults.find((f) => f.active) ?? null;
