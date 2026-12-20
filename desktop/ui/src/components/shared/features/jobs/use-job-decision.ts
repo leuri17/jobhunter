@@ -1,8 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { api, ApiError } from '@/lib/api';
 import { toast } from '@/components/ui/toast';
-import type { TriageStatus } from '@/lib/types';
+import type { BulkJobDecisionsResponse, TriageStatus } from '@/lib/types';
 
 type DecisionAction =
   | { readonly kind: 'status'; readonly jobId: string; readonly status: TriageStatus | null }
@@ -14,16 +14,17 @@ type DecisionAction =
       readonly status: TriageStatus | null;
     };
 
-function titleFor(action: DecisionAction): string {
+function titleFor(action: DecisionAction, updated: number): string {
   switch (action.kind) {
     case 'status':
       return action.status === null ? 'Decision cleared.' : `Job marked as ${action.status}.`;
     case 'note':
       return 'Note saved.';
     case 'bulk':
-      return action.status === null
-        ? `${action.jobIds.length} decisions cleared.`
-        : `${action.jobIds.length} jobs marked as ${action.status}.`;
+      if (action.status === null) {
+        return updated === 1 ? 'Decision cleared.' : `${updated} decisions cleared.`;
+      }
+      return `${updated} ${updated === 1 ? 'job' : 'jobs'} marked as ${action.status}.`;
     case 'seen':
       return '';
   }
@@ -43,8 +44,10 @@ export interface UseJobDecision {
  * Mutations for the user's triage decisions.
  *
  * Every action resolves: a failure surfaces through `error` (render it with
- * `ApiErrorDialog`) instead of rejecting. Marking a job seen is silent on both
- * success and failure — it must never interrupt reading a job.
+ * `ApiErrorDialog`) instead of rejecting, and a later success clears it.
+ * Marking a job seen is silent on both success and failure — it must never
+ * interrupt reading a job. The returned actions keep a stable identity, so
+ * they are safe in an effect's dependency array.
  */
 export function useJobDecision(): UseJobDecision {
   const queryClient = useQueryClient();
@@ -63,14 +66,16 @@ export function useJobDecision(): UseJobDecision {
           return api.setJobDecisions(action.jobIds, action.status);
       }
     },
-    onSuccess: async (_result, action) => {
+    onSuccess: (result, action) => {
       if (action.kind === 'seen') return;
-      await queryClient.invalidateQueries({ queryKey: ['jobs'] });
+      setError(null);
+      const updated = action.kind === 'bulk' ? (result as BulkJobDecisionsResponse).updated : 1;
+      toast.add({ type: 'success', title: titleFor(action, updated) });
+      void queryClient.invalidateQueries({ queryKey: ['jobs'] });
       if (action.kind !== 'bulk') {
-        await queryClient.invalidateQueries({ queryKey: ['job', action.jobId] });
-        await queryClient.invalidateQueries({ queryKey: ['job-history', action.jobId] });
+        void queryClient.invalidateQueries({ queryKey: ['job', action.jobId] });
+        void queryClient.invalidateQueries({ queryKey: ['job-history', action.jobId] });
       }
-      toast.add({ type: 'success', title: titleFor(action) });
     },
     onError: (cause, action) => {
       if (action.kind === 'seen') return;
@@ -78,21 +83,42 @@ export function useJobDecision(): UseJobDecision {
     },
   });
 
-  const run = async (action: DecisionAction): Promise<void> => {
-    try {
-      await mutation.mutateAsync(action);
-    } catch {
-      // The failure is exposed through `error`; callers must not see a rejection.
-    }
-  };
+  const { mutateAsync } = mutation;
+
+  const run = useCallback(
+    async (action: DecisionAction): Promise<void> => {
+      try {
+        await mutateAsync(action);
+      } catch {
+        // The failure is exposed through `error`; callers must not see a rejection.
+      }
+    },
+    [mutateAsync],
+  );
+
+  const setStatus = useCallback(
+    (jobId: string, status: TriageStatus | null) => run({ kind: 'status', jobId, status }),
+    [run],
+  );
+  const setNote = useCallback(
+    (jobId: string, note: string | null) => run({ kind: 'note', jobId, note }),
+    [run],
+  );
+  const markSeen = useCallback((jobId: string) => run({ kind: 'seen', jobId }), [run]);
+  const bulkSetStatus = useCallback(
+    (jobIds: readonly number[], status: TriageStatus | null) =>
+      run({ kind: 'bulk', jobIds, status }),
+    [run],
+  );
+  const clearError = useCallback(() => setError(null), []);
 
   return {
-    setStatus: (jobId, status) => run({ kind: 'status', jobId, status }),
-    setNote: (jobId, note) => run({ kind: 'note', jobId, note }),
-    markSeen: (jobId) => run({ kind: 'seen', jobId }),
-    bulkSetStatus: (jobIds, status) => run({ kind: 'bulk', jobIds, status }),
+    setStatus,
+    setNote,
+    markSeen,
+    bulkSetStatus,
     pending: mutation.isPending,
     error,
-    clearError: () => setError(null),
+    clearError,
   };
 }

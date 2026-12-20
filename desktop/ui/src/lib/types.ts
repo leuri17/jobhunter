@@ -237,8 +237,8 @@ export interface GetJobResponse extends JobShowPayload {
 }
 
 /**
- * The user's own status for a job. Declared locally: `@jobhunter/core/triage`
- * pulls the persistence repositories and is not browser-safe.
+ * The user's own status for a job. Declared locally so the UI stays decoupled
+ * from the `@jobhunter/core/triage` barrel.
  */
 export type TriageStatus = 'saved' | 'applied' | 'hidden';
 

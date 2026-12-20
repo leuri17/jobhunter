@@ -20,6 +20,11 @@ vi.mock('@/lib/api', async (importOriginal) => {
   };
 });
 
+const DECISION = {
+  schemaVersion: 1 as const,
+  decision: { jobId: 1, status: 'saved' as const, note: null, seenAt: 'now', updatedAt: 'now' },
+};
+
 function wrapper({ children }: { readonly children: ReactNode }) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
@@ -27,12 +32,17 @@ function wrapper({ children }: { readonly children: ReactNode }) {
   return <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>;
 }
 
+function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
+
 describe('useJobDecision', () => {
   beforeEach(() => {
-    vi.mocked(api.setJobDecision).mockResolvedValue({
-      schemaVersion: 1,
-      decision: { jobId: 1, status: 'saved', note: null, seenAt: 'now', updatedAt: 'now' },
-    });
+    vi.mocked(api.setJobDecision).mockResolvedValue(DECISION);
     vi.mocked(api.setJobDecisions).mockResolvedValue({ schemaVersion: 1, updated: 2 });
     vi.mocked(api.markJobSeen).mockResolvedValue({
       schemaVersion: 1,
@@ -74,6 +84,21 @@ describe('useJobDecision', () => {
     await waitFor(() => expect(result.current.error).toBeNull());
   });
 
+  it('clears a previous error after a successful retry', async () => {
+    vi.mocked(api.setJobDecision).mockRejectedValueOnce(
+      new ApiError(500, 'internal_error', 'boom'),
+    );
+    const { result } = renderHook(() => useJobDecision(), { wrapper });
+    await act(async () => {
+      await result.current.setStatus('job_1', 'saved');
+    });
+    expect(result.current.error?.code).toBe('internal_error');
+    await act(async () => {
+      await result.current.setStatus('job_1', 'saved');
+    });
+    expect(result.current.error).toBeNull();
+  });
+
   it('stays silent when marking a job seen fails', async () => {
     vi.mocked(api.markJobSeen).mockRejectedValue(new ApiError(500, 'internal_error', 'boom'));
     const { result } = renderHook(() => useJobDecision(), { wrapper });
@@ -94,5 +119,42 @@ describe('useJobDecision', () => {
       type: 'success',
       title: '2 jobs marked as hidden.',
     });
+  });
+
+  it('uses the count the server reports, singular included', async () => {
+    vi.mocked(api.setJobDecisions).mockResolvedValue({ schemaVersion: 1, updated: 1 });
+    const { result } = renderHook(() => useJobDecision(), { wrapper });
+    await act(async () => {
+      await result.current.bulkSetStatus([1, 1], 'hidden');
+    });
+    expect(toast.add).toHaveBeenCalledWith({ type: 'success', title: '1 job marked as hidden.' });
+  });
+
+  it('announces a single cleared decision in the singular', async () => {
+    vi.mocked(api.setJobDecisions).mockResolvedValue({ schemaVersion: 1, updated: 1 });
+    const { result } = renderHook(() => useJobDecision(), { wrapper });
+    await act(async () => {
+      await result.current.bulkSetStatus([1], null);
+    });
+    expect(toast.add).toHaveBeenCalledWith({ type: 'success', title: 'Decision cleared.' });
+  });
+
+  it('keeps a stable action identity while a mutation is pending and after it settles', async () => {
+    const pending = deferred<typeof DECISION>();
+    vi.mocked(api.setJobDecision).mockReturnValue(pending.promise);
+    const { result } = renderHook(() => useJobDecision(), { wrapper });
+    const before = result.current.markSeen;
+
+    await act(async () => {
+      void result.current.setStatus('job_1', 'saved');
+    });
+    await waitFor(() => expect(result.current.pending).toBe(true));
+    expect(result.current.markSeen).toBe(before);
+
+    await act(async () => {
+      pending.resolve(DECISION);
+      await pending.promise;
+    });
+    expect(result.current.markSeen).toBe(before);
   });
 });
