@@ -6,6 +6,7 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { pino } from 'pino';
 import { buildServer } from '../src/server.js';
 import { registerJobsRoutes } from '../src/routes/jobs.js';
+import { statusFor, envelopeFor } from '../src/errors.js';
 import { resetSecretsBackendForTest } from '../src/secrets-backend.js';
 import { DEFAULT_OPERATIONAL_CONFIG, type OperationalConfig } from '@jobhunter/core/config';
 import { FILTER_IMPLEMENTATION_VERSION, ensureDefaultFilterConfig } from '@jobhunter/core/filter';
@@ -15,6 +16,7 @@ import {
   createRepositories,
   resolveRepoRootForMigrations,
   runMigrations,
+  schema,
   type Repositories,
 } from '@jobhunter/core/persistence';
 import { FakeAiProviderClient, type ProfessionalProfile } from '@jobhunter/core/profile';
@@ -333,5 +335,165 @@ describe('POST /api/jobs/reevaluate scoring model (#373)', () => {
       model: resavedWith.model,
       reasoningEffort: resavedWith.reasoningEffort,
     });
+  });
+});
+
+describe('job decision endpoints (#413)', () => {
+  let app: FastifyInstance;
+  let home: string;
+  let jobId: number;
+  let otherJobId: number;
+
+  function insertJob(repositories: Repositories, sourceJobId: string): number {
+    const rows = repositories.db
+      .insert(schema.jobs)
+      .values({
+        sourceJobId,
+        extractionStatus: 'complete',
+        firstDiscoveryTimestamp: '2026-12-20T09:00:00.000Z',
+        lastRediscoveryTimestamp: '2026-12-20T09:00:00.000Z',
+        createdTimestamp: '2026-12-20T09:00:00.000Z',
+        updatedTimestamp: '2026-12-20T09:00:00.000Z',
+      })
+      .returning({ id: schema.jobs.id })
+      .all();
+    const row = rows[0];
+    if (row === undefined) throw new Error('insertJob: no row returned');
+    return row.id;
+  }
+
+  beforeAll(async () => {
+    app = Fastify();
+    home = mkdtempSync(join(tmpdir(), 'jobhunter-job-decisions-'));
+    const databasePath = join(home, 'jobhunter.sqlite');
+    const setup = createDatabaseConnection(databasePath);
+    try {
+      runMigrations(setup, { migrationsFolder: resolveRepoRootForMigrations() });
+      const repositories = createRepositories(setup);
+      jobId = insertJob(repositories, '4100000001');
+      otherJobId = insertJob(repositories, '4100000002');
+    } finally {
+      setup.close();
+    }
+    // No aiProviderClient and no API key: these routes must never need one.
+    // The bare Fastify app gets the same error handler `buildServer` installs,
+    // so thrown typed errors map to their documented HTTP statuses.
+    app.setErrorHandler((error, _req, reply) => {
+      reply.status(statusFor(error)).send(envelopeFor(error));
+    });
+    await registerJobsRoutes(app, {
+      jobsDbOpener: async () => createDatabaseConnection(databasePath),
+      rootLogger: pino({ level: 'silent' }),
+    });
+  });
+
+  afterAll(async () => {
+    await app.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('PUT /api/jobs/:id/decision sets a status and marks the job seen', async () => {
+    const res = await app.inject({
+      method: 'PUT',
+      url: `/api/jobs/job_${jobId}/decision`,
+      payload: { status: 'saved' },
+    });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as {
+      schemaVersion: number;
+      decision: { jobId: number; status: string; note: string | null; seenAt: string };
+    };
+    expect(body.schemaVersion).toBe(1);
+    expect(body.decision.jobId).toBe(jobId);
+    expect(body.decision.status).toBe('saved');
+    expect(body.decision.note).toBeNull();
+    expect(typeof body.decision.seenAt).toBe('string');
+  });
+
+  it('PUT /api/jobs/:id/decision saves a note without touching the status', async () => {
+    const res = await app.inject({
+      method: 'PUT',
+      url: `/api/jobs/job_${jobId}/decision`,
+      payload: { note: 'call back' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as { decision: { status: string; note: string } }).decision).toMatchObject({
+      status: 'saved',
+      note: 'call back',
+    });
+  });
+
+  it.each([
+    ['an empty body', {}],
+    ['an unknown status', { status: 'bogus' }],
+    ['an unknown key', { status: 'saved', junk: 1 }],
+  ])('PUT /api/jobs/:id/decision answers 400 for %s', async (_label, payload) => {
+    const res = await app.inject({
+      method: 'PUT',
+      url: `/api/jobs/job_${otherJobId}/decision`,
+      payload,
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('triage_invalid_input');
+  });
+
+  it('PUT /api/jobs/:id/decision answers 404 for an unknown job', async () => {
+    const res = await app.inject({
+      method: 'PUT',
+      url: '/api/jobs/job_999999/decision',
+      payload: { status: 'saved' },
+    });
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error.code).toBe('triage_job_not_found');
+  });
+
+  it('PUT /api/jobs/:id/decision answers 400 for a malformed identifier', async () => {
+    const res = await app.inject({
+      method: 'PUT',
+      url: '/api/jobs/not-a-job/decision',
+      payload: { status: 'saved' },
+    });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('triage_invalid_identifier');
+  });
+
+  it('PUT /api/jobs/decisions applies a status to several jobs', async () => {
+    const res = await app.inject({
+      method: 'PUT',
+      url: '/api/jobs/decisions',
+      payload: { jobIds: [jobId, otherJobId], status: 'hidden' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ schemaVersion: 1, updated: 2 });
+    const seen = await app.inject({ method: 'POST', url: `/api/jobs/job_${jobId}/seen` });
+    expect(seen.json().decision.status).toBe('hidden');
+  });
+
+  it('PUT /api/jobs/decisions writes nothing when one id is unknown', async () => {
+    const fresh = await app.inject({
+      method: 'PUT',
+      url: '/api/jobs/decisions',
+      payload: { jobIds: [jobId, 999999], status: 'applied' },
+    });
+    expect(fresh.statusCode).toBe(404);
+    const check = await app.inject({ method: 'POST', url: `/api/jobs/job_${jobId}/seen` });
+    expect(check.json().decision.status).toBe('hidden');
+  });
+
+  it('POST /api/jobs/:id/seen is idempotent', async () => {
+    const first = await app.inject({ method: 'POST', url: `/api/jobs/job_${otherJobId}/seen` });
+    const second = await app.inject({ method: 'POST', url: `/api/jobs/job_${otherJobId}/seen` });
+    expect(first.statusCode).toBe(200);
+    expect(second.json().decision.seenAt).toBe(first.json().decision.seenAt);
+  });
+
+  it('PUT /api/jobs/decisions counts a repeated id once', async () => {
+    const res = await app.inject({
+      method: 'PUT',
+      url: '/api/jobs/decisions',
+      payload: { jobIds: [otherJobId, otherJobId], status: 'applied' },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ schemaVersion: 1, updated: 1 });
   });
 });
