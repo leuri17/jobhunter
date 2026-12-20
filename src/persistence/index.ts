@@ -30,6 +30,8 @@ export {
   FilterConfigurationRepository,
   FilterResultRepository,
   JobRepository,
+  JobDecisionRepository,
+  type TriageStatus,
   AiProviderRequestMetadataRepository,
   PipelineRunRepository,
   ProfileSourceRepository,
