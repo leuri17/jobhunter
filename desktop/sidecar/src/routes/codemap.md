@@ -97,7 +97,12 @@ edit_via_http_not_supported` (interactive TUI prompts are out-of-band
   `jobScoring` option, so the freshness probe and the scorer hash the
   same fingerprint the pipeline does (issue #373). Every handler opens
   the database through the injectable `jobsDbOpener` seam on
-  `JobsRouteOptions`, defaulting to `db-helper.ts`.
+  `JobsRouteOptions`, defaulting to `db-helper.ts`. The triage routes —
+  `PUT /api/jobs/:id/decision`, `PUT /api/jobs/decisions` (bulk) and
+  `POST /api/jobs/:id/seen` — delegate to `JobDecisionService`
+  (`@jobhunter/core/triage`) through the same seam, pass the raw body
+  straight through (validation lives in core) and never resolve an AI
+  provider or an API key.
 - **Runs**: `runsListHandler` (limit default 20) and `runsShowHandler`
   wrap `RunsListService` / `RunsShowService`.
 - **Config**: `configGetHandler` loads via `loadConfig(paths,

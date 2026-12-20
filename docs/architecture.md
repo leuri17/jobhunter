@@ -194,6 +194,24 @@ identity, approval, or lifecycle management:
 
 Foreign keys are enforced. Every migration is committed.
 
+## Triage decisions
+
+The user's own decisions about a job live in `job_decisions` — one row per
+job, tied to `jobs.id` by a unique index:
+
+- `status` — `saved`, `applied` or `hidden`, or none. Mutually exclusive.
+- `note` — free text, capped at 2000 characters at the API boundary; an
+  empty or whitespace-only note is stored as `NULL`.
+- `seen_at` — the first time the job was opened. It is **first-seen**: once
+  set it never moves.
+
+Every decision write marks the job seen. `hidden` is what the Jobs page
+(#365) will use to drop a job out of its default views. The sidecar exposes
+`PUT /api/jobs/:id/decision`, `PUT /api/jobs/decisions` (bulk, 1–200 ids,
+counting distinct jobs) and `POST /api/jobs/:id/seen` over
+`JobDecisionService` (`src/triage/`). None of it touches the pipeline, the
+filters or scoring, and no route resolves an AI provider.
+
 ## Configuration
 
 Configuration is persisted in OS-specific JSON (`config.json`). The
