@@ -41,6 +41,13 @@ export {
   type FilterConfigVersionEntry,
   type SaveFilterConfigResult,
 } from './management-service.js';
+export {
+  FilterPreviewService,
+  type FilterPreviewServiceOptions,
+  type FilterPreviewResult,
+  type FilterOutcomeCounts,
+  type FilterRejectionReasonCount,
+} from './preview-service.js';
 export { FILTER_IMPLEMENTATION_VERSION, type FilterImplementationVersion } from './version.js';
 export {
   FilterLifecycleError,
