@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -193,7 +193,8 @@ describe('<PipelinePage /> missing-filter guidance', () => {
   it('links the disabled-run reason to the Filters page', async () => {
     renderPage();
 
-    const link = await screen.findByRole('link', { name: 'Filters' });
+    const reason = await screen.findByText(/No filter configuration is active\./);
+    const link = within(reason).getByRole('link', { name: 'Filters' });
     expect(link.getAttribute('href')).toBe('/filters');
   });
 

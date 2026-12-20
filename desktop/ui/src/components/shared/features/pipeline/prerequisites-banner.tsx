@@ -1,7 +1,7 @@
 // Prerequisites banner: the three persisted gates a run needs (AiProvider
 // key, approved profile, active filter) plus the config hash. Missing
-// gates link to where they're fixed — except the filter, which has no
-// in-app management yet (issue #301) and says so instead of linking.
+// gates link to where they're fixed; the missing filter gate keeps the
+// one-click accept-all default and links to the Filters page.
 
 import { Link } from '@tanstack/react-router';
 import { CheckIcon, XIcon } from 'lucide-react';
@@ -28,8 +28,8 @@ function shortHash(hash: string): string {
 export function PrerequisitesBanner({ data, failed }: PrerequisitesBannerProps) {
   const queryClient = useQueryClient();
   const [createError, setCreateError] = useState<ApiError | null>(null);
-  // First-run unblock (issue #307): with no filter UI yet, the missing
-  // filter gate offers the one-click accept-all default.
+  // First-run unblock (issue #307): when no filter configuration exists
+  // yet, the missing filter gate offers the one-click accept-all default.
   const createFilter = useMutation({
     mutationFn: api.createDefaultFilter,
     onSuccess: () => {
@@ -169,7 +169,11 @@ export function PrerequisitesBanner({ data, failed }: PrerequisitesBannerProps) 
                   {createFilter.isPending ? 'Creating…' : 'Create default filter'}
                 </Button>
                 <span className="text-xs text-muted-foreground">
-                  accept-all · full filter management is tracked in issue #301
+                  accept-all · manage your rules on the{' '}
+                  <Link to="/filters" className="underline underline-offset-4 hover:text-primary">
+                    Filters
+                  </Link>{' '}
+                  page
                 </span>
               </span>
             )}
