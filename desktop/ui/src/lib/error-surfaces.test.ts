@@ -57,11 +57,12 @@ describe('actionGuidanceFor', () => {
     expect(guidance?.actionLabel).toBe('Open settings');
   });
 
-  it('explains no_active_filter pointing at the default-filter button', () => {
+  it('explains no_active_filter pointing at the Filters page', () => {
     const guidance = actionGuidanceFor(
       new ApiError(409, 'no_active_filter', 'No active filter configuration.'),
     );
-    expect(guidance?.message).toContain('default filter');
+    expect(guidance?.message).toContain('Filters page');
+    expect(guidance?.actionLabel).toBe('Open Filters');
   });
 
   it('returns null for codes without a documented action', () => {
