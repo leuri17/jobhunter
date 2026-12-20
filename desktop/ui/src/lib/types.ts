@@ -30,6 +30,12 @@ import type {
   RunListRow,
   RunShowPayload,
 } from '@jobhunter/core/inspection';
+import type {
+  FilterConfigSnapshot,
+  FilterConfigVersionEntry,
+  FilterPreviewResult,
+  RefilterResult,
+} from '@jobhunter/core/filter';
 
 // Re-export the inferred types under their original names for callers that
 // import directly from `./types`.
@@ -280,6 +286,35 @@ export interface DefaultFilterResponse {
   readonly schemaVersion: 1;
   readonly filter: { readonly id: number; readonly contentHash: string };
   readonly created: boolean;
+}
+
+export type { FilterConfigSnapshot, FilterConfigVersionEntry, FilterPreviewResult, RefilterResult };
+
+export interface ActiveFilterResponse {
+  readonly schemaVersion: 1;
+  readonly filter: FilterConfigSnapshot | null;
+}
+
+export interface FilterVersionsResponse {
+  readonly schemaVersion: 1;
+  readonly versions: readonly FilterConfigVersionEntry[];
+}
+
+export interface SaveFilterResponse {
+  readonly schemaVersion: 1;
+  readonly filter: FilterConfigSnapshot;
+  readonly invalidatedFilterResults: number;
+  readonly unchanged: boolean;
+}
+
+export interface FilterPreviewResponse {
+  readonly schemaVersion: 1;
+  readonly preview: FilterPreviewResult;
+}
+
+export interface RefilterResponse {
+  readonly schemaVersion: 1;
+  readonly refilter: RefilterResult;
 }
 
 export type { PipelineProgressEvent, PipelineRunCounters } from '@jobhunter/core/pipeline';
