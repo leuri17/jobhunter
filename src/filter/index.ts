@@ -30,8 +30,10 @@ export {
   FILTER_SCHEMA_VERSION,
   JobFilterConfigSchema,
   normalizeJobFilterConfig,
+  DEFAULT_JOB_FILTER_CONFIG,
   type JobFilterConfig,
 } from './schema.js';
+export { persistFilterConfig, type PersistFilterConfigResult } from './persist.js';
 export { FILTER_IMPLEMENTATION_VERSION, type FilterImplementationVersion } from './version.js';
 export {
   FilterLifecycleError,
@@ -87,11 +89,7 @@ export {
   type ConfigureFiltersServiceOptions,
   type ConfigureFiltersOutcome,
 } from './configure-service.js';
-export {
-  DEFAULT_JOB_FILTER_CONFIG,
-  ensureDefaultFilterConfig,
-  type DefaultFilterResult,
-} from './default-filter.js';
+export { ensureDefaultFilterConfig, type DefaultFilterResult } from './default-filter.js';
 export {
   createFailingFilterPrompts,
   ScriptedFilterPrompts,

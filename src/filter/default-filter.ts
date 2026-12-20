@@ -9,17 +9,13 @@
 
 import type { Repositories } from '../persistence/repositories/index.js';
 import { calculateFilterConfigContentHash } from './content-hash.js';
-import { JobFilterConfigSchema, normalizeJobFilterConfig, type JobFilterConfig } from './schema.js';
+import {
+  DEFAULT_JOB_FILTER_CONFIG,
+  JobFilterConfigSchema,
+  normalizeJobFilterConfig,
+} from './schema.js';
 
-/** Accept-all default: no exclusions, no seniority cap, no language restrictions. */
-export const DEFAULT_JOB_FILTER_CONFIG: JobFilterConfig = {
-  schemaVersion: 1,
-  excludedCompanies: [],
-  title: { excludedKeywords: [], requiredAnyKeywords: [] },
-  description: { excludedKeywords: [], requiredAnyKeywords: [] },
-  seniority: { maximum: null },
-  languages: { accepted: [], rejectWhenExplicitlyRequiresOtherLanguage: false },
-};
+export { DEFAULT_JOB_FILTER_CONFIG } from './schema.js';
 
 export interface DefaultFilterResult {
   readonly filterConfigVersionId: number;

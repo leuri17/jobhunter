@@ -12,6 +12,7 @@
     "./profile": "./profile/index.ts",
     "./profile/schema": "./profile/schema.ts",
     "./filter": "./filter/index.ts",
+    "./filter/schema": "./filter/schema.ts",
     "./search": "./search/index.ts",
     "./config": "./config/index.ts",
     "./config/schemas": "./config/schema.ts",
