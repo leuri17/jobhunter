@@ -31,9 +31,15 @@ import type {
   ActivePipelineRunResponse,
   ScoringDecisionResponse,
   DefaultFilterResponse,
+  ActiveFilterResponse,
+  FilterVersionsResponse,
+  SaveFilterResponse,
+  FilterPreviewResponse,
+  RefilterResponse,
 } from './types.js';
 import type { ConfigPatch } from '@jobhunter/core/config';
 import type { ProfessionalProfile } from '@jobhunter/core/profile';
+import type { JobFilterConfig } from '@jobhunter/core/filter/schema';
 
 export class ApiError extends Error {
   constructor(
@@ -200,4 +206,11 @@ export const api = {
   geoTypeahead: (q: string) =>
     request<GeoTypeaheadResponse>('GET', `/api/linkedin/geo-typeahead?q=${encodeURIComponent(q)}`),
   createDefaultFilter: () => request<DefaultFilterResponse>('POST', '/api/filters/default'),
+  getActiveFilter: () => request<ActiveFilterResponse>('GET', '/api/filters/active'),
+  listFilterVersions: () => request<FilterVersionsResponse>('GET', '/api/filters/versions'),
+  saveActiveFilter: (config: JobFilterConfig) =>
+    request<SaveFilterResponse>('PUT', '/api/filters/active', config),
+  previewFilter: (config: JobFilterConfig) =>
+    request<FilterPreviewResponse>('POST', '/api/filters/preview', config),
+  refilterJobs: () => request<RefilterResponse>('POST', '/api/filters/refilter'),
 };

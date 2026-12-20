@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import type { JobFilterConfig } from '@jobhunter/core/filter/schema';
 import { api, ApiError } from './api';
 
 describe('api', () => {
@@ -249,6 +250,74 @@ describe('api', () => {
       status: 404,
       code: 'unknown',
       message: 'Not Found',
+    });
+  });
+
+  describe('filter management calls', () => {
+    const CONFIG: JobFilterConfig = {
+      schemaVersion: 1,
+      excludedCompanies: ['Acme Corp'],
+      title: { excludedKeywords: [], requiredAnyKeywords: [] },
+      description: { excludedKeywords: [], requiredAnyKeywords: [] },
+      seniority: { maximum: null },
+      languages: { accepted: [], rejectWhenExplicitlyRequiresOtherLanguage: false },
+    };
+
+    function lastCall(): [string, RequestInit] {
+      return (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [string, RequestInit];
+    }
+
+    function respond(body: unknown): void {
+      (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+        new Response(JSON.stringify(body), { status: 200 }),
+      );
+    }
+
+    it('api.getActiveFilter hits /api/filters/active', async () => {
+      respond({ schemaVersion: 1, filter: null });
+      const result = await api.getActiveFilter();
+      expect(result.filter).toBeNull();
+      expect(lastCall()[0]).toMatch(/\/api\/filters\/active$/);
+      expect(lastCall()[1].method).toBe('GET');
+    });
+
+    it('api.listFilterVersions hits /api/filters/versions', async () => {
+      respond({ schemaVersion: 1, versions: [] });
+      const result = await api.listFilterVersions();
+      expect(result.versions).toEqual([]);
+      expect(lastCall()[0]).toMatch(/\/api\/filters\/versions$/);
+    });
+
+    it('api.saveActiveFilter PUTs the config', async () => {
+      respond({
+        schemaVersion: 1,
+        filter: { id: 3 },
+        invalidatedFilterResults: 0,
+        unchanged: true,
+      });
+      await api.saveActiveFilter(CONFIG);
+      const [url, init] = lastCall();
+      expect(url).toMatch(/\/api\/filters\/active$/);
+      expect(init.method).toBe('PUT');
+      expect(JSON.parse(init.body as string)).toEqual(CONFIG);
+    });
+
+    it('api.previewFilter POSTs the config', async () => {
+      respond({ schemaVersion: 1, preview: { jobsEvaluated: 0 } });
+      await api.previewFilter(CONFIG);
+      const [url, init] = lastCall();
+      expect(url).toMatch(/\/api\/filters\/preview$/);
+      expect(init.method).toBe('POST');
+      expect(JSON.parse(init.body as string)).toEqual(CONFIG);
+    });
+
+    it('api.refilterJobs POSTs without a body', async () => {
+      respond({ schemaVersion: 1, refilter: { total: 0 } });
+      await api.refilterJobs();
+      const [url, init] = lastCall();
+      expect(url).toMatch(/\/api\/filters\/refilter$/);
+      expect(init.method).toBe('POST');
+      expect(init.body).toBeUndefined();
     });
   });
 });
