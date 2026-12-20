@@ -34,6 +34,13 @@ export {
   type JobFilterConfig,
 } from './schema.js';
 export { persistFilterConfig, type PersistFilterConfigResult } from './persist.js';
+export {
+  FiltersManagementService,
+  type FiltersManagementServiceOptions,
+  type FilterConfigSnapshot,
+  type FilterConfigVersionEntry,
+  type SaveFilterConfigResult,
+} from './management-service.js';
 export { FILTER_IMPLEMENTATION_VERSION, type FilterImplementationVersion } from './version.js';
 export {
   FilterLifecycleError,
