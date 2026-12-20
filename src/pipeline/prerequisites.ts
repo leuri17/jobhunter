@@ -20,7 +20,7 @@ export async function assertPipelinePrerequisites(repositories: Repositories): P
   if (activeFilter === null) {
     throw new PipelinePrerequisiteError(
       'no_active_filter',
-      'No active filter configuration. One is created during first-run setup; in-app filter management is tracked in issue #301.',
+      'No active filter configuration. Create or review your filters on the Filters page before starting a run.',
     );
   }
 }

@@ -170,6 +170,50 @@ describe('<PipelinePage /> run-failure surfacing', () => {
   });
 });
 
+describe('<PipelinePage /> missing-filter guidance', () => {
+  beforeEach(() => {
+    vi.mocked(usePipelineEvents).mockReturnValue(baseEvents);
+    vi.mocked(api.getPipelinePrerequisites).mockResolvedValue({
+      ...prerequisitesFixture,
+      activeFilter: null,
+    });
+    vi.mocked(api.getConfig).mockResolvedValue(configFixture);
+    vi.mocked(api.getActivePipelineRun).mockResolvedValue(noActiveRunFixture);
+  });
+
+  afterEach(() => {
+    cleanup();
+    navigateSpy.mockClear();
+    vi.mocked(api.runPipeline).mockReset();
+    vi.mocked(api.getPipelinePrerequisites).mockReset();
+    vi.mocked(api.getConfig).mockReset();
+    vi.mocked(api.getActivePipelineRun).mockReset();
+  });
+
+  it('links the disabled-run reason to the Filters page', async () => {
+    renderPage();
+
+    const link = await screen.findByRole('link', { name: 'Filters' });
+    expect(link.getAttribute('href')).toBe('/filters');
+  });
+
+  it('routes a no_active_filter start failure to the Filters page', async () => {
+    vi.mocked(api.runPipeline).mockRejectedValue(
+      new ApiError(409, 'no_active_filter', 'No active filter configuration.'),
+    );
+
+    renderPage();
+
+    fireEvent.click(screen.getByRole('button', { name: /run pipeline/i }));
+
+    const dialog = await screen.findByTestId('api-error-dialog');
+    expect(dialog.textContent).toContain('Filters page');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Filters' }));
+    expect(navigateSpy).toHaveBeenCalledWith({ to: '/filters' });
+  });
+});
+
 describe('<PipelinePage /> idle history pointer', () => {
   beforeEach(() => {
     vi.mocked(usePipelineEvents).mockReturnValue(baseEvents);

@@ -36,6 +36,7 @@ import { Route as rootRoute } from './__root';
 // CODE_GUIDANCE (`lib/error-surfaces.ts`), the destination here.
 const ACTION_ROUTES: Partial<Record<string, string>> = {
   no_active_profile: '/profile',
+  no_active_filter: '/filters',
   ai_provider_unavailable: '/settings',
   ai_provider_api_key_missing: '/settings',
 };
@@ -202,8 +203,15 @@ export function PipelinePage() {
         </>
       );
     } else if (prerequisites.data !== undefined && prerequisites.data.activeFilter === null) {
-      runDisabledReason =
-        'No filter configuration is active. One is created during first-run setup.';
+      runDisabledReason = (
+        <>
+          No filter configuration is active. Set one up on the{' '}
+          <Link to="/filters" className="underline underline-offset-4 hover:text-foreground">
+            Filters
+          </Link>{' '}
+          page.
+        </>
+      );
     } else if (matrixEmpty) {
       runDisabledReason = <>Add at least one query and one location in {settingsLink} to run.</>;
     }

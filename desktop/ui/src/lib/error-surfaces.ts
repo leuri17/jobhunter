@@ -80,8 +80,8 @@ const CODE_GUIDANCE = {
   },
   no_active_filter: {
     message:
-      'No filter configuration is active. Create the default filter from the Pipeline page (in-app filter management is tracked in issue #301).',
-    actionLabel: 'OK',
+      'No filter configuration is active. Create one on the Filters page, then start the run again.',
+    actionLabel: 'Open Filters',
   },
 } as const satisfies Record<string, ActionGuidance>;
 
