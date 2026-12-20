@@ -1,10 +1,10 @@
 /**
  * First-run filter bootstrap (issue #307): the desktop app requires an
- * active filter configuration to run the pipeline, and until in-app
- * filter management ships (#301) nothing else creates one. This helper
- * idempotently installs an accept-all default using the same
- * validate → normalize → hash → insert → activate path the
- * interactive `ConfigureFiltersService` takes.
+ * active filter configuration to run the pipeline, and on a fresh install
+ * nothing else creates one. This helper idempotently installs an
+ * accept-all default using the same validate → normalize → hash →
+ * insert → activate path the interactive `ConfigureFiltersService` and
+ * the Filters page take.
  */
 
 import type { Repositories } from '../persistence/repositories/index.js';
