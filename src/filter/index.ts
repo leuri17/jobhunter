@@ -48,6 +48,11 @@ export {
   type FilterOutcomeCounts,
   type FilterRejectionReasonCount,
 } from './preview-service.js';
+export {
+  RefilterJobsService,
+  type RefilterJobsServiceOptions,
+  type RefilterResult,
+} from './refilter-service.js';
 export { FILTER_IMPLEMENTATION_VERSION, type FilterImplementationVersion } from './version.js';
 export {
   FilterLifecycleError,
