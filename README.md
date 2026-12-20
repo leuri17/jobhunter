@@ -35,6 +35,13 @@ public search pages, one to the AI provider for scoring).
 3. Edit anything — contact details, experience, skills, target roles — then **Save draft**.
 4. **Approve & publish** the draft to make it the active profile the scoring engine uses. Previous versions stay in Version history.
 
+#### Managing your filters
+
+1. Open **Filters** to see the active configuration and edit every rule — excluded companies, title and description keywords, the seniority cap, and accepted languages.
+2. **Preview** runs your draft against the jobs already stored, without saving anything.
+3. **Save filters** creates a new active version and invalidates the filter results of the previous one.
+4. Jobs already in the database keep their old outcome until the next pipeline run, or until you press **Re-filter existing jobs** — that runs the filters only, with no scoring and no tokens.
+
 ### For developers (build from source)
 
 Requires Node 24.18.0+ and pnpm 12.14.0+.
