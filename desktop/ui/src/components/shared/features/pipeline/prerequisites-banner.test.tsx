@@ -1,10 +1,30 @@
 // @vitest-environment happy-dom
 import { cleanup, render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PrerequisitesBanner } from './prerequisites-banner';
 import { api, ApiError } from '@/lib/api';
 import type { PipelinePrerequisitesResponse } from '@/lib/types';
+
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  return {
+    ...actual,
+    Link: ({
+      to,
+      children,
+      ...rest
+    }: {
+      to: string;
+      children?: ReactNode;
+    } & Record<string, unknown>) => (
+      <a href={to} {...rest}>
+        {children}
+      </a>
+    ),
+  };
+});
 
 vi.mock('@tanstack/react-query', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-query')>();
@@ -73,6 +93,13 @@ describe('<PrerequisitesBanner /> default-filter unblock', () => {
   it('shows no create button when the filter gate is satisfied', () => {
     renderBanner(gatesClear);
     expect(screen.queryByRole('button', { name: /create default filter/i })).toBeNull();
+  });
+
+  it('links to the Filters page when the filter gate is missing', () => {
+    renderBanner(filterMissing);
+
+    const link = screen.getByRole('link', { name: 'Filters' });
+    expect(link.getAttribute('href')).toBe('/filters');
   });
 
   it('surfaces a failed creation through the error dialog', async () => {
