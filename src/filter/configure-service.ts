@@ -29,12 +29,10 @@
  *   4. Walk the prompts (10 calls in a fixed order; see `run()`).
  *   5. Show the preview; on `askConfirmation === false`, return
  *      `{ kind: 'discarded' }` without writing.
- *   6. Build the `JobFilterConfig`, validate via the schema, normalize
- *      via `normalizeJobFilterConfig`, and hash via
- *      `calculateFilterConfigContentHash`.
- *   7. Insert a new row (inactive), activate it (atomic deactivate-then-
- *      activate), and invalidate dependents tied to the prior config.
- *      Return `{ kind: 'saved', filterConfigVersionId, invalidatedFilterResults }`.
+ *   6. Persist through `persistFilterConfig` (validate → normalize →
+ *      hash → insert inactive → activate → invalidate dependents tied to
+ *      the prior config). Return
+ *      `{ kind: 'saved', filterConfigVersionId, invalidatedFilterResults }`.
  *
  * Persistence failures from `insert` / `activate` / invalidation are
  * wrapped in `FilterStorageError` with the underlying cause attached.
@@ -48,11 +46,10 @@
 
 import { type Repositories } from '../persistence/repositories/index.js';
 import { type ProfessionalProfile } from '../profile/schema.js';
-import { calculateFilterConfigContentHash } from './content-hash.js';
-import { FilterStorageError, InvalidFilterConfigError, NoActiveProfileError } from './errors.js';
+import { InvalidFilterConfigError, NoActiveProfileError } from './errors.js';
+import { persistFilterConfig } from './persist.js';
 import { type FilterConfigurationPreview, type FilterPrompts } from './prompts.js';
-import { JobFilterConfigSchema, normalizeJobFilterConfig, type JobFilterConfig } from './schema.js';
-import { formatError } from '../logging/format-error.js';
+import { JobFilterConfigSchema, type JobFilterConfig } from './schema.js';
 
 export interface ConfigureFiltersServiceOptions {
   readonly repositories: Repositories;
@@ -193,42 +190,14 @@ export class ConfigureFiltersService {
       return { kind: 'discarded' };
     }
 
-    // 6. Validate + normalize + hash.
-    const parsed = JobFilterConfigSchema.parse(builtConfig);
-    const normalized = normalizeJobFilterConfig(parsed);
-    const contentHash = calculateFilterConfigContentHash(normalized);
-
-    // 7. Insert + activate (atomic deactivate-then-activate) + invalidate.
-    let newId: number;
-    try {
-      newId = await this.repositories.filterConfigurations.insert({
-        schemaVersion: 1,
-        contentHash,
-        configJson: normalized,
-        createdAt: this.now().toISOString(),
-        active: false,
-      });
-      await this.repositories.filterConfigurations.activate(newId);
-    } catch (cause) {
-      throw new FilterStorageError(
-        `Failed to persist filter configuration: ${formatError(cause).message}`,
-        {},
-        cause instanceof Error ? cause : undefined,
-      );
-    }
-
-    // 8. Invalidate dependents. `-1` matches no row (the WHERE clause
-    //    `eq(filterResults.filterConfigVersionId, -1)` returns nothing),
-    //    so the call returns 0 on a first-run save.
-    const invalidatedFilterResults =
-      await this.repositories.filterResults.invalidateByFilterConfigVersion(
-        existingConfigRow?.id ?? -1,
-      );
+    // 6. Validate → normalize → hash → insert → activate → invalidate
+    //    dependents, through the shared persistence helper.
+    const persisted = await persistFilterConfig(this.repositories, builtConfig, this.now);
 
     return {
       kind: 'saved',
-      filterConfigVersionId: newId,
-      invalidatedFilterResults,
+      filterConfigVersionId: persisted.filterConfigVersionId,
+      invalidatedFilterResults: persisted.invalidatedFilterResults,
     };
   }
 }

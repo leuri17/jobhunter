@@ -51,6 +51,21 @@ export const JobFilterConfigSchema = z
 export type JobFilterConfig = z.infer<typeof JobFilterConfigSchema>;
 
 /**
+ * Accept-all default: no exclusions, no seniority cap, no language
+ * restrictions. Lives here (rather than next to the bootstrap helper)
+ * so browser-side callers can import it without pulling the persistence
+ * layer into their bundle.
+ */
+export const DEFAULT_JOB_FILTER_CONFIG: JobFilterConfig = {
+  schemaVersion: FILTER_SCHEMA_VERSION,
+  excludedCompanies: [],
+  title: { excludedKeywords: [], requiredAnyKeywords: [] },
+  description: { excludedKeywords: [], requiredAnyKeywords: [] },
+  seniority: { maximum: null },
+  languages: { accepted: [], rejectWhenExplicitlyRequiresOtherLanguage: false },
+};
+
+/**
  * The array paths that receive canonical string normalization. Other
  * fields (`seniority.maximum`, `languages.rejectWhenExplicitlyRequiresOtherLanguage`)
  * pass through untouched.
