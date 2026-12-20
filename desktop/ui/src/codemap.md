@@ -7,9 +7,9 @@ UI source root for the Tauri webview (React 19 + Vite). Owns the client bootstra
 ## Design
 
 - `main.tsx` mounts a `createRoot` render under `StrictMode`, wrapping `RouterProvider` in `QueryClientProvider` so every route shares the singleton `queryClient` from `lib/query-client.ts`.
-- `router.tsx` uses **code-based route composition**: each file in `routes/` exports a `Route`, and the tree is wired here via `rootRoute.addChildren([...])`. This deliberately sidesteps the TanStack Router Vite codegen plugin while retaining a file-based `routes/` layout for future codegen adoption. A `declare module` block registers the router type for typed navigation.
+- Routing is **file-based**: the TanStack Router Vite plugin generates `routeTree.gen.ts` from `routes/`, and `main.tsx` mounts that tree. New screens use `createFileRoute('/path')`; the older `createRoute` modules (`jobs`, `pipeline`, `profile`, `runs`) still work but are the legacy pattern.
 - `styles.css` imports `tailwindcss` and defines the dark-first design tokens in an `@theme` block (oklch color scale, `--radius`) consumed by components via Tailwind utilities.
-- Subfolders: `lib/` (sidecar API client, SSE hook, types, utils), `routes/` (one module per screen: index/jobs/pipeline/runs/profile/settings plus `__root` layout), `components/` (shared presentational pieces + `components/ui/` primitives). Absolute imports resolve through the `@/*` alias.
+- Subfolders: `lib/` (sidecar API client, SSE hook, types, utils), `routes/` (one module per screen: index/jobs/pipeline/runs/profile/filters/settings plus `__root` layout), `components/` (shared presentational pieces + `components/ui/` primitives). Absolute imports resolve through the `@/*` alias.
 
 ## Flow
 
