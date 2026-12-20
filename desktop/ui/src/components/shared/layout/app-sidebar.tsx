@@ -1,4 +1,4 @@
-import { Briefcase, Folder, Gauge, ListChecks, Settings, User } from 'lucide-react';
+import { Briefcase, Folder, Gauge, ListChecks, ListFilter, Settings, User } from 'lucide-react';
 
 import { Separator } from '@/components/ui/separator';
 import {
@@ -19,6 +19,7 @@ const NAV = [
   { to: '/pipeline', label: 'Pipeline', icon: ListChecks },
   { to: '/runs', label: 'Runs', icon: Folder },
   { to: '/profile', label: 'Profile', icon: User },
+  { to: '/filters', label: 'Filters', icon: ListFilter },
   { to: '/settings', label: 'Settings', icon: Settings },
 ] as const;
 

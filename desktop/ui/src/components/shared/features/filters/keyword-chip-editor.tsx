@@ -13,6 +13,8 @@ export interface KeywordChipEditorProps {
   readonly values: readonly string[];
   readonly onChange: (next: string[]) => void;
   readonly addPlaceholder: string;
+  /** Id for the add input, so a visible label outside the editor can point at it. */
+  readonly inputId?: string;
   readonly disabled?: boolean;
 }
 
@@ -33,6 +35,7 @@ export function KeywordChipEditor({
   values,
   onChange,
   addPlaceholder,
+  inputId,
   disabled = false,
 }: KeywordChipEditorProps) {
   const [draft, setDraft] = useState('');
@@ -139,6 +142,7 @@ export function KeywordChipEditor({
 
       <div className="flex items-center gap-2">
         <Input
+          id={inputId}
           className="flex-1"
           value={draft}
           placeholder={addPlaceholder}
