@@ -84,7 +84,11 @@ export function FiltersPage() {
   const previewStale =
     previewState !== null && draftConfig !== null && previewState.key !== draftKey(draftConfig);
 
-  const blocker = useBlocker({ shouldBlockFn: () => dirty, withResolver: true });
+  const blocker = useBlocker({
+    shouldBlockFn: () => dirty,
+    enableBeforeUnload: () => dirty,
+    withResolver: true,
+  });
 
   const createDefault = useMutation({
     mutationFn: () => api.createDefaultFilter(),
