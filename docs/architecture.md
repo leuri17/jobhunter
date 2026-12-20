@@ -151,6 +151,22 @@ Rules cover:
 Filter results are fingerprinted so a job with stable inputs doesn't
 need to be re-filtered when the profile or filter config is unchanged.
 
+### Managing filters in the app
+
+The desktop app owns filter configuration through the **Filters** page
+(`/filters`). It shows the active version, edits every rule, previews a
+draft against the jobs already stored (a pure evaluation — no writes), and
+saves through the same transition the interactive flow uses: validate →
+normalize → hash → insert → activate → invalidate `filter_results`. A save
+whose normalized config already matches the active version writes nothing
+and invalidates nothing.
+
+Because a save invalidates the previous version's filter results, the page
+offers an explicit **Re-filter existing jobs** action. It runs
+`RefilterJobsService`, which drives `FilterApplyService` only — no
+scoring, no AI provider, no API key, no profile requirement. Jobs are
+otherwise re-filtered on the next pipeline run.
+
 ## Scoring
 
 Scoring uses the AI provider to evaluate each accepted job against your
