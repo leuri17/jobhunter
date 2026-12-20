@@ -1,8 +1,14 @@
 import type { JobFilterConfig } from '@jobhunter/core/filter/schema';
+import type { SeniorityLevel } from '@jobhunter/core/profile/schema';
 
 export interface ConfigSummaryLine {
   readonly label: string;
   readonly text: string;
+}
+
+/** `intern` → `Intern`, for standalone labels such as select options. */
+export function humanizeSeniority(level: SeniorityLevel): string {
+  return level.charAt(0).toUpperCase() + level.slice(1);
 }
 
 /** `sha256:4b91f…90de`, matching the Profile page's fingerprint display. */

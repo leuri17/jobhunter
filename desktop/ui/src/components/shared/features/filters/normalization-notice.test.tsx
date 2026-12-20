@@ -20,7 +20,10 @@ describe('NormalizationNotice', () => {
             list: 'Excluded companies',
             before: 4,
             after: 2,
-            dropped: ['acme', '   '],
+            dropped: [
+              { entry: 'acme', duplicateOf: 'Acme' },
+              { entry: '   ', duplicateOf: null },
+            ],
             trimmed: ['  Globex  '],
             reordered: true,
           },
@@ -31,7 +34,7 @@ describe('NormalizationNotice', () => {
     expect(screen.getByText('Saving will tidy these lists')).toBeTruthy();
     const item = screen.getByRole('listitem').textContent ?? '';
     expect(item).toContain('Excluded companies: 4 entries → 2 saved.');
-    expect(item).toContain("Dropped: 'acme', '   '.");
+    expect(item).toContain("Dropped: 'acme' (duplicate of 'Acme'), an empty entry.");
     expect(item).toContain("Trimmed: '  Globex  '.");
     expect(item).toContain('Sorted alphabetically.');
   });

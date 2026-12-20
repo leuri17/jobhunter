@@ -4,12 +4,18 @@ import {
   type JobFilterConfig,
 } from '@jobhunter/core/filter/schema';
 
+export interface DroppedEntry {
+  readonly entry: string;
+  /** The entry it duplicates case-insensitively, or `null` when it is empty after trimming. */
+  readonly duplicateOf: string | null;
+}
+
 export interface NormalizationChange {
   readonly list: string;
   readonly before: number;
   readonly after: number;
   /** Entries saving will drop: empty after trimming, or a case-insensitive duplicate. */
-  readonly dropped: readonly string[];
+  readonly dropped: readonly DroppedEntry[];
   /** Entries saving will store trimmed. */
   readonly trimmed: readonly string[];
   /** True when the surviving entries will be re-sorted. */
@@ -75,19 +81,24 @@ export function describeNormalization(draft: JobFilterConfig): readonly Normaliz
     const before = list.read(draft);
     const after = list.read(normalized);
 
-    const seen = new Set<string>();
-    const dropped: string[] = [];
+    const seen = new Map<string, string>();
+    const dropped: DroppedEntry[] = [];
     const trimmed: string[] = [];
     const surviving: string[] = [];
 
     for (const raw of before) {
       const value = raw.trim();
       const key = value.toLowerCase();
-      if (key.length === 0 || seen.has(key)) {
-        dropped.push(raw);
+      if (key.length === 0) {
+        dropped.push({ entry: raw, duplicateOf: null });
         continue;
       }
-      seen.add(key);
+      const kept = seen.get(key);
+      if (kept !== undefined) {
+        dropped.push({ entry: raw, duplicateOf: kept });
+        continue;
+      }
+      seen.set(key, value);
       if (value !== raw) trimmed.push(raw);
       surviving.push(value);
     }
