@@ -2,7 +2,12 @@ import { type Repositories } from '../persistence/repositories/index.js';
 import { calculateFilterConfigContentHash } from './content-hash.js';
 import { InvalidFilterConfigError } from './errors.js';
 import { persistFilterConfig } from './persist.js';
-import { JobFilterConfigSchema, normalizeJobFilterConfig, type JobFilterConfig } from './schema.js';
+import {
+  FILTER_SCHEMA_VERSION,
+  JobFilterConfigSchema,
+  normalizeJobFilterConfig,
+  type JobFilterConfig,
+} from './schema.js';
 
 type FilterConfigurationRow = NonNullable<
   Awaited<ReturnType<Repositories['filterConfigurations']['findActive']>>
@@ -101,19 +106,16 @@ export class FiltersManagementService {
     }
 
     const persisted = await persistFilterConfig(this.repositories, parsed.data, this.now);
-    const saved = await this.repositories.filterConfigurations.findById(
-      persisted.filterConfigVersionId,
-    );
-    if (saved === null) {
-      throw new InvalidFilterConfigError(
-        `Persisted filter configuration (id=${persisted.filterConfigVersionId}) could not be read back.`,
-        { filterConfigVersionId: persisted.filterConfigVersionId },
-      );
-    }
 
     return {
       kind: 'saved',
-      filter: toSnapshot(saved),
+      filter: {
+        id: persisted.filterConfigVersionId,
+        schemaVersion: FILTER_SCHEMA_VERSION,
+        contentHash: persisted.contentHash,
+        createdAt: persisted.createdAt,
+        config: normalized,
+      },
       invalidatedFilterResults: persisted.invalidatedFilterResults,
     };
   }
