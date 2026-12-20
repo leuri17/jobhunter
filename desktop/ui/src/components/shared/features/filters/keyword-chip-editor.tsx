@@ -40,10 +40,15 @@ export function KeywordChipEditor({
 }: KeywordChipEditorProps) {
   const [draft, setDraft] = useState('');
   const [filter, setFilter] = useState('');
-  const [announcement, setAnnouncement] = useState('');
+  // The tick alternates a trailing non-breaking space so a repeated message
+  // still changes the DOM text and screen readers announce it again.
+  const [announcement, setAnnouncement] = useState({ text: '', tick: false });
   const skipNextBlur = useRef(false);
   const listId = useId();
   const filterId = useId();
+
+  const announce = (text: string): void =>
+    setAnnouncement((previous) => ({ text, tick: !previous.tick }));
 
   const query = filter.trim().toLowerCase();
   const filtering = query !== '';
@@ -68,13 +73,13 @@ export function KeywordChipEditor({
     }
 
     if (next.length === values.length) {
-      if (messages.length > 0) setAnnouncement(messages.join('. '));
+      if (messages.length > 0) announce(messages.join('. '));
       return;
     }
 
     const cleared = filter !== '';
     setFilter('');
-    setAnnouncement(`${messages.join('. ')}${cleared ? '. Filter cleared.' : ''}`);
+    announce(`${messages.join('. ')}${cleared ? '. Filter cleared.' : ''}`);
     onChange(next);
   }
 
@@ -86,7 +91,7 @@ export function KeywordChipEditor({
 
   function remove(value: string): void {
     onChange(values.filter((entry) => entry !== value));
-    setAnnouncement(`Removed ${value}`);
+    announce(`Removed ${value}`);
   }
 
   return (
@@ -182,7 +187,8 @@ export function KeywordChipEditor({
       </div>
 
       <span role="status" className="sr-only">
-        {announcement}
+        {announcement.text}
+        {announcement.tick ? '\u00A0' : ''}
       </span>
     </div>
   );

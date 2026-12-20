@@ -4,8 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { DEFAULT_JOB_FILTER_CONFIG, type JobFilterConfig } from '@jobhunter/core/filter/schema';
 
-const { blockerCalls } = vi.hoisted(() => ({
+const { blockerCalls, blockerState } = vi.hoisted(() => ({
   blockerCalls: [] as { shouldBlockFn: () => boolean }[],
+  blockerState: { status: 'idle' as 'idle' | 'blocked' },
 }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
@@ -15,7 +16,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
     createFileRoute: () => (options: unknown) => options,
     useBlocker: (options: { shouldBlockFn: () => boolean }) => {
       blockerCalls.push(options);
-      return { status: 'idle', proceed: vi.fn(), reset: vi.fn() };
+      return { status: blockerState.status, proceed: vi.fn(), reset: vi.fn() };
     },
   };
 });
@@ -86,6 +87,7 @@ async function addExcludedCompany(name: string): Promise<void> {
 beforeEach(() => {
   vi.clearAllMocks();
   blockerCalls.length = 0;
+  blockerState.status = 'idle';
   vi.mocked(api.getActiveFilter).mockResolvedValue({ schemaVersion: 1, filter: ACTIVE_FILTER });
   vi.mocked(api.listFilterVersions).mockResolvedValue({
     schemaVersion: 1,
@@ -213,5 +215,55 @@ describe('FiltersPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
 
     await waitFor(() => expect(api.getActiveFilter).toHaveBeenCalledTimes(2));
+  });
+
+  it('reports a failed history query instead of an empty history', async () => {
+    vi.mocked(api.listFilterVersions).mockRejectedValue(
+      new ApiError(500, 'internal_error', 'boom'),
+    );
+
+    renderPage();
+    await screen.findByText('ACTIVE · ver_12');
+    fireEvent.click(screen.getByRole('tab', { name: 'Version history' }));
+
+    expect(await screen.findByText("Couldn't load your filter history")).toBeTruthy();
+    expect(screen.queryByText('No filter versions yet.')).toBeNull();
+  });
+
+  it('switches to the rules tab after loading a version', async () => {
+    renderPage();
+    await screen.findByText('ACTIVE · ver_12');
+    fireEvent.click(screen.getByRole('tab', { name: 'Version history' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Load into editor' }));
+
+    expect(await screen.findByRole('tab', { name: 'Rules', selected: true })).toBeTruthy();
+  });
+
+  it('shows the invalidation alert after saving from the preview tab', async () => {
+    vi.mocked(api.saveActiveFilter).mockResolvedValue({
+      schemaVersion: 1,
+      filter: SAVED_FILTER,
+      invalidatedFilterResults: 3,
+      unchanged: false,
+    });
+    renderPage();
+    await screen.findByText('ACTIVE · ver_12');
+    await addExcludedCompany('Acme Corp');
+    fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save filters' }));
+
+    expect(await screen.findByText('3 stored filter results were invalidated.')).toBeTruthy();
+  });
+
+  it('asks before leaving with unsaved changes', async () => {
+    blockerState.status = 'blocked';
+
+    renderPage();
+
+    expect(await screen.findByText('Leave without saving?')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Stay' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Discard and leave' })).toBeTruthy();
   });
 });

@@ -1,5 +1,5 @@
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
-import type { NormalizationChange } from './draft';
+import type { DroppedEntry, NormalizationChange } from './draft';
 
 export interface NormalizationNoticeProps {
   readonly changes: readonly NormalizationChange[];
@@ -7,6 +7,16 @@ export interface NormalizationNoticeProps {
 
 function quoteAll(entries: readonly string[]): string {
   return entries.map((entry) => `'${entry}'`).join(', ');
+}
+
+function describeDropped(entries: readonly DroppedEntry[]): string {
+  return entries
+    .map((entry) =>
+      entry.duplicateOf === null
+        ? 'an empty entry'
+        : `'${entry.entry}' (duplicate of '${entry.duplicateOf}')`,
+    )
+    .join(', ');
 }
 
 /**
@@ -25,7 +35,7 @@ export function NormalizationNotice({ changes }: NormalizationNoticeProps) {
           {changes.map((change) => (
             <li key={change.list}>
               {`${change.list}: ${change.before} ${change.before === 1 ? 'entry' : 'entries'} → ${change.after} saved.`}
-              {change.dropped.length > 0 && ` Dropped: ${quoteAll(change.dropped)}.`}
+              {change.dropped.length > 0 && ` Dropped: ${describeDropped(change.dropped)}.`}
               {change.trimmed.length > 0 && ` Trimmed: ${quoteAll(change.trimmed)}.`}
               {change.reordered && ' Sorted alphabetically.'}
             </li>

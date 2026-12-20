@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_JOB_FILTER_CONFIG, type JobFilterConfig } from '@jobhunter/core/filter/schema';
-import { shortHash, summarizeConfig } from './filter-summary';
+import { humanizeSeniority, shortHash, summarizeConfig } from './filter-summary';
 
 function config(overrides: Partial<JobFilterConfig> = {}): JobFilterConfig {
   return { ...DEFAULT_JOB_FILTER_CONFIG, ...overrides };
 }
+
+describe('humanizeSeniority', () => {
+  it('capitalizes the level', () => {
+    expect(humanizeSeniority('intern')).toBe('Intern');
+    expect(humanizeSeniority('executive')).toBe('Executive');
+  });
+});
 
 describe('shortHash', () => {
   it('shortens a sha256 digest the way the Profile page does', () => {

@@ -19,6 +19,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { SectionDivider } from '@/components/shared/features/settings/search-config/section';
 import { KeywordChipEditor } from './keyword-chip-editor';
+import { humanizeSeniority } from './filter-summary';
 
 const NO_CAP = 'none';
 
@@ -137,7 +138,7 @@ export function RulesSection({
               <SelectItem value={NO_CAP}>No cap</SelectItem>
               {SENIORITY_LEVELS.map((level) => (
                 <SelectItem key={level} value={level}>
-                  {level}
+                  {humanizeSeniority(level)}
                 </SelectItem>
               ))}
             </SelectContent>
@@ -153,7 +154,7 @@ export function RulesSection({
         <KeywordField
           id="filters-accepted-languages"
           label="Accepted languages"
-          description="Languages you can work in."
+          description="Languages you can work in — enter them in lowercase (english, dutch) so they match what job descriptions ask for."
           placeholder="Add a language and press Enter…"
           values={draft.languages.accepted}
           disabled={disabled}

@@ -1,5 +1,5 @@
 import { createFileRoute, useBlocker } from '@tanstack/react-router';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { JobFilterConfigSchema, type JobFilterConfig } from '@jobhunter/core/filter/schema';
 import { api, ApiError } from '@/lib/api';
@@ -68,15 +68,7 @@ export function FiltersPage() {
 
   const activeFilter = active.data?.filter ?? null;
   const baseline = activeFilter?.config ?? null;
-  const activeId = activeFilter?.id ?? null;
   const draftConfig = draft ?? baseline;
-
-  // Re-baseline whenever the active version changes; edits made against the
-  // same version survive refetches.
-  useEffect(() => {
-    setDraft(null);
-    setPreviewState(null);
-  }, [activeId]);
 
   const dirty = draftConfig !== null && baseline !== null && isDirty(draftConfig, baseline);
   const invalid = draftConfig !== null && !JobFilterConfigSchema.safeParse(draftConfig).success;
@@ -213,6 +205,26 @@ export function FiltersPage() {
     <div className="flex flex-col gap-6">
       {header}
 
+      {invalidated > 0 && (
+        <Alert className="border-amber-500/40 bg-amber-500/5 text-amber-400">
+          <AlertTitle>{`${invalidated} stored filter results were invalidated.`}</AlertTitle>
+          <AlertDescription>
+            Those jobs have no active filter result until they are re-filtered or the pipeline runs
+            again. Re-filtering runs the filters only — no scoring, no tokens.
+          </AlertDescription>
+          <AlertAction>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={refilter.isPending}
+              onClick={() => refilter.mutate()}
+            >
+              {refilter.isPending ? 'Re-filtering…' : 'Re-filter existing jobs'}
+            </Button>
+          </AlertAction>
+        </Alert>
+      )}
+
       <Tabs
         value={tab}
         onValueChange={(value) => {
@@ -226,26 +238,7 @@ export function FiltersPage() {
           <TabsTrigger value="history">Version history</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="rules" className="flex flex-col gap-4">
-          {invalidated > 0 && (
-            <Alert className="border-amber-500/40 bg-amber-500/5 text-amber-400">
-              <AlertTitle>{`${invalidated} stored filter results were invalidated.`}</AlertTitle>
-              <AlertDescription>
-                Those jobs have no active filter result until they are re-filtered or the pipeline
-                runs again. Re-filtering runs the filters only — no scoring, no tokens.
-              </AlertDescription>
-              <AlertAction>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  disabled={refilter.isPending}
-                  onClick={() => refilter.mutate()}
-                >
-                  {refilter.isPending ? 'Re-filtering…' : 'Re-filter existing jobs'}
-                </Button>
-              </AlertAction>
-            </Alert>
-          )}
+        <TabsContent value="rules">
           <Card>
             <ActiveConfigCard filter={activeFilter} dirty={dirty} />
             <SectionDivider />
@@ -271,15 +264,33 @@ export function FiltersPage() {
         </TabsContent>
 
         <TabsContent value="history">
-          <Card>
-            <VersionHistorySection
-              versions={versions.data?.versions ?? []}
-              draftDirty={dirty}
-              onLoad={(version: FilterConfigVersionEntry) => {
-                if (version.config !== null) setDraft(version.config);
-              }}
-            />
-          </Card>
+          {versions.isError ? (
+            <Alert variant="destructive">
+              <AlertTitle>Couldn&apos;t load your filter history</AlertTitle>
+              <AlertDescription>
+                The list of filter versions didn&apos;t load, so JobHunter can&apos;t show your
+                history.
+              </AlertDescription>
+              <AlertAction>
+                <Button variant="outline" size="sm" onClick={() => void versions.refetch()}>
+                  Try again
+                </Button>
+              </AlertAction>
+            </Alert>
+          ) : (
+            <Card>
+              <VersionHistorySection
+                versions={versions.data?.versions ?? []}
+                draftDirty={dirty}
+                onLoad={(version: FilterConfigVersionEntry) => {
+                  if (version.config !== null) {
+                    setDraft(version.config);
+                    setTab('rules');
+                  }
+                }}
+              />
+            </Card>
+          )}
         </TabsContent>
       </Tabs>
 

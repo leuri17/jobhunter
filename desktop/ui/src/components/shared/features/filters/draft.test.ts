@@ -74,7 +74,10 @@ describe('describeNormalization', () => {
       list: 'Excluded companies',
       before: 4,
       after: 2,
-      dropped: ['acme', '   '],
+      dropped: [
+        { entry: 'acme', duplicateOf: 'Acme' },
+        { entry: '   ', duplicateOf: null },
+      ],
     });
   });
 

@@ -36,7 +36,7 @@ describe('KeywordChipEditor', () => {
 
     expect(onChange).toHaveBeenCalledWith(['Acme', 'Globex']);
     expect((input as HTMLInputElement).value).toBe('');
-    expect(status.textContent).toBe('Added Globex');
+    expect(status.textContent).toContain('Added Globex');
   });
 
   it('ignores empty input', () => {
@@ -90,7 +90,21 @@ describe('KeywordChipEditor', () => {
     fireEvent.keyDown(input, { key: 'Enter' });
 
     expect(onChange).not.toHaveBeenCalled();
-    expect(status.textContent).toBe("'react' is already in the list as 'React'");
+    expect(status.textContent).toContain("'react' is already in the list as 'React'");
+  });
+
+  it('changes the announcement so a repeated message is announced again', () => {
+    const { input, status } = renderEditor(['React']);
+
+    fireEvent.change(input, { target: { value: 'react' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    const first = status.textContent;
+
+    fireEvent.change(input, { target: { value: 'react' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+
+    expect(status.textContent).not.toBe(first);
+    expect(status.textContent).toContain("'react' is already in the list as 'React'");
   });
 
   it('removes a chip through its labelled button', () => {
@@ -99,7 +113,7 @@ describe('KeywordChipEditor', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Remove Acme' }));
 
     expect(onChange).toHaveBeenCalledWith(['Globex']);
-    expect(status.textContent).toBe('Removed Acme');
+    expect(status.textContent).toContain('Removed Acme');
   });
 
   it('shows an empty state when the list is empty', () => {
@@ -139,7 +153,7 @@ describe('KeywordChipEditor', () => {
 
     expect(onChange).toHaveBeenCalledWith([...EIGHT, 'NewCo']);
     expect((filter as HTMLInputElement).value).toBe('');
-    expect(screen.getByRole('status').textContent).toBe('Added NewCo. Filter cleared.');
+    expect(screen.getByRole('status').textContent).toContain('Added NewCo. Filter cleared.');
   });
 
   it('reveals entries added by a paste while a filter is active (#266 / #384)', () => {
