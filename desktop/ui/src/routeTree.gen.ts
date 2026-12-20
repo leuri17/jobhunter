@@ -10,6 +10,7 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as FiltersRouteImport } from './routes/filters'
 import { Route as JobsRouteImport } from './routes/jobs'
 import { Route as PipelineRouteImport } from './routes/pipeline'
 import { Route as ProfileRouteImport } from './routes/profile'
@@ -19,6 +20,11 @@ import { Route as SettingsRouteImport } from './routes/settings'
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FiltersRoute = FiltersRouteImport.update({
+  id: '/filters',
+  path: '/filters',
   getParentRoute: () => rootRouteImport,
 } as any)
 const JobsRoute = JobsRouteImport.update({
@@ -49,6 +55,7 @@ const SettingsRoute = SettingsRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/filters': typeof FiltersRoute
   '/jobs': typeof JobsRoute
   '/pipeline': typeof PipelineRoute
   '/profile': typeof ProfileRoute
@@ -57,6 +64,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/filters': typeof FiltersRoute
   '/jobs': typeof JobsRoute
   '/pipeline': typeof PipelineRoute
   '/profile': typeof ProfileRoute
@@ -66,6 +74,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/filters': typeof FiltersRoute
   '/jobs': typeof JobsRoute
   '/pipeline': typeof PipelineRoute
   '/profile': typeof ProfileRoute
@@ -74,12 +83,27 @@ export interface FileRoutesById {
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/jobs' | '/pipeline' | '/profile' | '/runs' | '/settings'
+  fullPaths:
+    | '/'
+    | '/filters'
+    | '/jobs'
+    | '/pipeline'
+    | '/profile'
+    | '/runs'
+    | '/settings'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/jobs' | '/pipeline' | '/profile' | '/runs' | '/settings'
+  to:
+    | '/'
+    | '/filters'
+    | '/jobs'
+    | '/pipeline'
+    | '/profile'
+    | '/runs'
+    | '/settings'
   id:
     | '__root__'
     | '/'
+    | '/filters'
     | '/jobs'
     | '/pipeline'
     | '/profile'
@@ -89,6 +113,7 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  FiltersRoute: typeof FiltersRoute
   JobsRoute: typeof JobsRoute
   PipelineRoute: typeof PipelineRoute
   ProfileRoute: typeof ProfileRoute
@@ -103,6 +128,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof IndexRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/filters': {
+      id: '/filters'
+      path: '/filters'
+      fullPath: '/filters'
+      preLoaderRoute: typeof FiltersRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/jobs': {
@@ -145,6 +177,7 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  FiltersRoute: FiltersRoute,
   JobsRoute: JobsRoute,
   PipelineRoute: PipelineRoute,
   ProfileRoute: ProfileRoute,

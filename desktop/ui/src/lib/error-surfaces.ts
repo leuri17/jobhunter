@@ -132,6 +132,11 @@ export const ACTION_GUIDANCE = {
       'Approval did not complete. The version is still a draft and the active profile is unchanged.',
     actionLabel: 'Try again',
   },
+  filtersSave: {
+    message:
+      'Nothing was saved. Your edits are still in the form — saving creates a new filter version.',
+    actionLabel: 'Retry saving',
+  },
 } as const satisfies Record<string, ActionGuidance>;
 
 /**
