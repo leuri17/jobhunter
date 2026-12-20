@@ -236,6 +236,30 @@ export interface GetJobResponse extends JobShowPayload {
   readonly schemaVersion: 1;
 }
 
+/**
+ * The user's own status for a job. Declared locally: `@jobhunter/core/triage`
+ * pulls the persistence repositories and is not browser-safe.
+ */
+export type TriageStatus = 'saved' | 'applied' | 'hidden';
+
+export interface JobDecision {
+  readonly jobId: number;
+  readonly status: TriageStatus | null;
+  readonly note: string | null;
+  readonly seenAt: string | null;
+  readonly updatedAt: string;
+}
+
+export interface SetJobDecisionResponse {
+  readonly schemaVersion: 1;
+  readonly decision: JobDecision;
+}
+
+export interface BulkJobDecisionsResponse {
+  readonly schemaVersion: 1;
+  readonly updated: number;
+}
+
 export interface ListRunsResponse {
   readonly schemaVersion: 1;
   readonly limit: number;

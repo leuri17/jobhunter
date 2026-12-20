@@ -320,4 +320,52 @@ describe('api', () => {
       expect(init.body).toBeUndefined();
     });
   });
+
+  it('api.setJobDecision PUTs the patch to /api/jobs/:id/decision', async () => {
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          schemaVersion: 1,
+          decision: { jobId: 1, status: 'saved', note: null, seenAt: null, updatedAt: 'now' },
+        }),
+        { status: 200 },
+      ),
+    );
+    await api.setJobDecision('job_1', { status: 'saved' });
+    const [calledUrl, calledInit] = (fetch as unknown as ReturnType<typeof vi.fn>).mock
+      .calls[0] as [string, RequestInit];
+    expect(calledUrl).toMatch(/\/api\/jobs\/job_1\/decision$/);
+    expect(calledInit.method).toBe('PUT');
+    expect(JSON.parse(calledInit.body as string)).toEqual({ status: 'saved' });
+  });
+
+  it('api.setJobDecisions PUTs the id list to /api/jobs/decisions', async () => {
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+      new Response(JSON.stringify({ schemaVersion: 1, updated: 2 }), { status: 200 }),
+    );
+    const result = await api.setJobDecisions([1, 2], 'hidden');
+    expect(result.updated).toBe(2);
+    const [calledUrl, calledInit] = (fetch as unknown as ReturnType<typeof vi.fn>).mock
+      .calls[0] as [string, RequestInit];
+    expect(calledUrl).toMatch(/\/api\/jobs\/decisions$/);
+    expect(JSON.parse(calledInit.body as string)).toEqual({ jobIds: [1, 2], status: 'hidden' });
+  });
+
+  it('api.markJobSeen POSTs without a body', async () => {
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          schemaVersion: 1,
+          decision: { jobId: 1, status: null, note: null, seenAt: 'now', updatedAt: 'now' },
+        }),
+        { status: 200 },
+      ),
+    );
+    await api.markJobSeen('job_1');
+    const [calledUrl, calledInit] = (fetch as unknown as ReturnType<typeof vi.fn>).mock
+      .calls[0] as [string, RequestInit];
+    expect(calledUrl).toMatch(/\/api\/jobs\/job_1\/seen$/);
+    expect(calledInit.method).toBe('POST');
+    expect(calledInit.body).toBeUndefined();
+  });
 });
