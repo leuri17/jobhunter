@@ -101,6 +101,7 @@ export function KeywordChipEditor({
             value={filter}
             placeholder={`Filter ${label.toLowerCase()}…`}
             aria-controls={listId}
+            autoComplete="off"
             disabled={disabled}
             onChange={(event) => setFilter(event.target.value)}
           />
@@ -123,7 +124,7 @@ export function KeywordChipEditor({
                     type="button"
                     aria-label={`Remove ${value}`}
                     disabled={disabled}
-                    className="ml-1.5 shrink-0 text-muted-foreground hover:text-foreground"
+                    className="ml-1.5 shrink-0 rounded-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     onClick={() => remove(value)}
                   >
                     ✕
@@ -146,6 +147,7 @@ export function KeywordChipEditor({
           className="flex-1"
           value={draft}
           placeholder={addPlaceholder}
+          autoComplete="off"
           disabled={disabled}
           onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {

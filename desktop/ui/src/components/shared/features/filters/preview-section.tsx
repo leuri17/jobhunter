@@ -80,13 +80,18 @@ export function PreviewSection({ preview, stale, pending, onRun }: PreviewSectio
                   <p className="text-[11px] font-medium tracking-wider uppercase text-muted-foreground">
                     {label}
                   </p>
-                  <p className={cn('text-sm font-medium', stale && 'text-muted-foreground')}>
+                  <p
+                    className={cn(
+                      'text-sm font-medium tabular-nums',
+                      stale && 'text-muted-foreground',
+                    )}
+                  >
                     {preview.active === null
                       ? `${preview.draft[key]}`
                       : `${preview.active[key]} → ${preview.draft[key]}`}
                   </p>
                   {preview.delta !== null && (
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-[11px] text-muted-foreground tabular-nums">
                       {formatDelta(preview.delta[key])}
                     </p>
                   )}
@@ -107,7 +112,7 @@ export function PreviewSection({ preview, stale, pending, onRun }: PreviewSectio
 
             {preview.topRejectionReasons.length > 0 && (
               <div className="flex flex-col gap-2">
-                <h3 className="text-sm font-medium">Top rejection reasons</h3>
+                <h2 className="text-sm font-medium">Top rejection reasons</h2>
                 <ul className="flex flex-col gap-1 text-sm text-muted-foreground">
                   {preview.topRejectionReasons.map((entry) => (
                     <li key={entry.reason}>

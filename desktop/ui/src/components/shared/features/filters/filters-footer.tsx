@@ -34,14 +34,14 @@ export function FiltersFooter({
           </>
         ) : invalid ? (
           <>
-            <TriangleAlert className="size-4 text-destructive" />
+            <TriangleAlert className="size-4 text-destructive" aria-hidden="true" />
             <span className="text-destructive">Some rules need attention before saving</span>
           </>
         ) : isDirty ? (
           <span>Unsaved changes — saving creates a new filter version.</span>
         ) : (
           <>
-            <CircleCheck className="size-4 text-emerald-500" />
+            <CircleCheck className="size-4 text-emerald-500" aria-hidden="true" />
             <span>Filters are up to date.</span>
           </>
         )}
