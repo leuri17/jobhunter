@@ -111,11 +111,12 @@ export class JobDecisionRepository {
     status: TriageStatus | null,
     now: string,
   ): Promise<number> {
+    const ids = [...new Set(jobIds)];
     return this.ctx.db.transaction((tx) => {
-      for (const jobId of jobIds) {
+      for (const jobId of ids) {
         upsertInTx(tx, jobId, { status, seenAt: now }, now);
       }
-      return jobIds.length;
+      return ids.length;
     });
   }
 }

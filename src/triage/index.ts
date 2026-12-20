@@ -1,9 +1,9 @@
 /**
  * Public barrel for `src/triage/`.
  *
- * The desktop UI must not import this barrel: the service pulls the
- * persistence repositories, which are not browser-safe. The UI declares the
- * three-value status union locally in `desktop/ui/src/lib/types.ts`.
+ * The desktop UI declares its own `TriageStatus` union in `lib/types.ts`
+ * rather than importing this barrel, so the UI stays decoupled from the core
+ * module surface.
  */
 
 export {

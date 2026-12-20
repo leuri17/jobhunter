@@ -496,4 +496,16 @@ describe('job decision endpoints (#413)', () => {
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ schemaVersion: 1, updated: 1 });
   });
+
+  it('PUT /api/jobs/decisions clears a status', async () => {
+    const res = await app.inject({
+      method: 'PUT',
+      url: '/api/jobs/decisions',
+      payload: { jobIds: [jobId, otherJobId], status: null },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ schemaVersion: 1, updated: 2 });
+    const check = await app.inject({ method: 'POST', url: `/api/jobs/job_${jobId}/seen` });
+    expect(check.json().decision.status).toBeNull();
+  });
 });

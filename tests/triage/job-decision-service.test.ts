@@ -161,6 +161,15 @@ describe('JobDecisionService', () => {
     expect(result).toEqual({ updated: 1 });
   });
 
+  it('bulkSetStatus clears a status and keeps the jobs seen', async () => {
+    await service.bulkSetStatus({ jobIds: [jobId, otherJobId], status: 'hidden' });
+    const result = await service.bulkSetStatus({ jobIds: [jobId, otherJobId], status: null });
+    expect(result).toEqual({ updated: 2 });
+    const rows = await repositories.jobDecisions.findByJobIds([jobId, otherJobId]);
+    expect(rows.map((r) => r.status)).toEqual([null, null]);
+    expect(rows.every((r) => r.seenAt === NOW.toISOString())).toBe(true);
+  });
+
   it('bulkSetStatus writes nothing when one id is unknown', async () => {
     await expect(
       service.bulkSetStatus({ jobIds: [jobId, 999999], status: 'hidden' }),

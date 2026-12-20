@@ -139,4 +139,18 @@ describe('JobDecisionRepository', () => {
     expect(row?.seenAt).toBe(NOW);
     expect(row?.updatedAt).toBe(LATER);
   });
+
+  it('bulkSetStatus counts distinct jobs', async () => {
+    const updated = await repo.bulkSetStatus([jobId, jobId], 'hidden', NOW);
+    expect(updated).toBe(1);
+  });
+
+  it('bulkSetStatus clears a status with null and keeps the rows', async () => {
+    await repo.bulkSetStatus([jobId], 'hidden', NOW);
+    const updated = await repo.bulkSetStatus([jobId], null, LATER);
+    expect(updated).toBe(1);
+    const row = await repo.findByJobId(jobId);
+    expect(row?.status).toBeNull();
+    expect(row?.seenAt).toBe(NOW);
+  });
 });

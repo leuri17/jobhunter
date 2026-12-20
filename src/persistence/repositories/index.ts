@@ -85,4 +85,4 @@ export {
   ScoreResultRepository,
 };
 export type { RepositoryContext, DrizzleDB } from './types.js';
-export type { TriageStatus, JobDecisionRow, JobDecisionPatch } from './job-decisions.js';
+export type { TriageStatus } from './job-decisions.js';
