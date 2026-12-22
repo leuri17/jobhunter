@@ -203,6 +203,7 @@ export interface JobListRowUnscored {
   readonly score: number | null;
   readonly displayScore: string | null;
   readonly decision: JobListDecision;
+  readonly firstDiscoveredAt: string;
   readonly lastAttemptAt: string | null;
 }
 

@@ -13,6 +13,14 @@ import { describeRejectionReason } from '@/components/shared/features/filters/re
 
 export type JobVerdict = 'accepted' | 'rejected' | 'error' | 'none';
 
+export type JobExtraction = 'complete' | 'partial' | 'failed';
+
+/** A job's score — `null` when the job has none. */
+export interface JobScore {
+  readonly value: number;
+  readonly display: string;
+}
+
 export interface JobRowViewModel {
   readonly kind: 'job';
   readonly id: string;
@@ -23,8 +31,8 @@ export interface JobRowViewModel {
   readonly discoveredAt: string;
   readonly age: string;
   readonly decision: JobListDecision;
-  readonly score: number | null;
-  readonly displayScore: string | null;
+  readonly score: JobScore | null;
+  readonly extraction: JobExtraction | null;
   readonly verdict: JobVerdict;
   readonly rejectionReasons: readonly string[];
 }
@@ -75,12 +83,12 @@ function jobRow(
     readonly company: string;
     readonly location: string;
     readonly decision: JobListDecision;
-    readonly score: number | null;
-    readonly displayScore: string | null;
+    readonly score: JobScore | null;
   },
   extras: {
     readonly discoveredAt: string;
     readonly verdict: JobVerdict;
+    readonly extraction?: JobExtraction | null;
     readonly rejectionReasons?: readonly string[];
   },
   now: Date,
@@ -96,10 +104,15 @@ function jobRow(
     age: relativeAge(extras.discoveredAt, now),
     decision: row.decision,
     score: row.score,
-    displayScore: row.displayScore,
+    extraction: extras.extraction ?? null,
     verdict: extras.verdict,
     rejectionReasons: extras.rejectionReasons ?? [],
   };
+}
+
+function scoreOf(score: number | null, displayScore: string | null): JobScore | null {
+  if (score === null || displayScore === null) return null;
+  return { value: score, display: displayScore };
 }
 
 /**
@@ -119,12 +132,12 @@ export function toJobRowViewModel(row: JobListRow, now: Date = new Date()): JobR
           company: row.company,
           location: row.location,
           decision: row.decision,
-          score: row.score,
-          displayScore: row.displayScore,
+          score: scoreOf(row.score, row.displayScore),
         },
         {
           discoveredAt: row.firstDiscoveredAt,
           verdict: row.filter === '—' ? 'none' : row.filter,
+          extraction: row.extraction,
         },
         now,
       );
@@ -137,8 +150,7 @@ export function toJobRowViewModel(row: JobListRow, now: Date = new Date()): JobR
           company: row.company,
           location: row.location,
           decision: row.decision,
-          score: row.overallScore,
-          displayScore: row.displayScore,
+          score: { value: row.overallScore, display: row.displayScore },
         },
         { discoveredAt: row.firstDiscoveredAt, verdict: 'none' },
         now,
@@ -152,8 +164,7 @@ export function toJobRowViewModel(row: JobListRow, now: Date = new Date()): JobR
           company: row.company,
           location: row.location,
           decision: row.decision,
-          score: row.score,
-          displayScore: row.displayScore,
+          score: scoreOf(row.score, row.displayScore),
         },
         { discoveredAt: row.filteredAt, verdict: 'accepted' },
         now,
@@ -167,8 +178,7 @@ export function toJobRowViewModel(row: JobListRow, now: Date = new Date()): JobR
           company: row.company,
           location: row.location,
           decision: row.decision,
-          score: row.score,
-          displayScore: row.displayScore,
+          score: scoreOf(row.score, row.displayScore),
         },
         {
           discoveredAt: row.filteredAt,
@@ -186,10 +196,9 @@ export function toJobRowViewModel(row: JobListRow, now: Date = new Date()): JobR
           company: row.company,
           location: row.location,
           decision: row.decision,
-          score: row.score,
-          displayScore: row.displayScore,
+          score: scoreOf(row.score, row.displayScore),
         },
-        { discoveredAt: row.lastAttemptAt ?? '', verdict: 'none' },
+        { discoveredAt: row.firstDiscoveredAt, verdict: 'none' },
         now,
       );
     case 'partial':

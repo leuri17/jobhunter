@@ -635,6 +635,7 @@ function jobRowToUnscoredRow(row: JobRow, ctx: PageContext): JobListRowUnscored 
     score: score.score,
     displayScore: score.displayScore,
     decision: decisionFor(ctx, row.id),
+    firstDiscoveredAt: row.firstDiscoveryTimestamp,
     lastAttemptAt: null,
   };
 }

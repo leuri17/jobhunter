@@ -15,8 +15,8 @@ const WITH_SCORE: JobRowView = {
   discoveredAt: '2026-12-17T12:00:00.000Z',
   age: '3 days ago',
   decision: { status: 'saved', seen: true, hasNote: false },
-  score: 85,
-  displayScore: '85.0',
+  score: { value: 85, display: '85.0' },
+  extraction: null,
   verdict: 'accepted',
   rejectionReasons: [],
 };
@@ -27,7 +27,6 @@ const WITHOUT_SCORE: JobRowView = {
   internalId: 2,
   title: 'Backend Engineer',
   score: null,
-  displayScore: null,
 };
 
 const REJECTED: JobRowView = {
@@ -35,6 +34,7 @@ const REJECTED: JobRowView = {
   id: 'job_3',
   internalId: 3,
   title: 'Junior Engineer',
+  extraction: null,
   verdict: 'rejected',
   rejectionReasons: ['Excluded company: Globex'],
 };

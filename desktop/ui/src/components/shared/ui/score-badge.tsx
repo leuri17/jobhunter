@@ -1,3 +1,4 @@
+import { Badge } from '@/components/ui/badge';
 import { cn } from 'cn';
 
 /**
@@ -17,11 +18,16 @@ export function ScoreBadge({
 }) {
   const tone =
     score >= 75
-      ? 'text-emerald-600 dark:text-emerald-400'
+      ? 'border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
       : score >= 50
-        ? 'text-amber-600 dark:text-amber-400'
+        ? 'border-amber-500/40 text-amber-600 dark:text-amber-400'
         : 'text-muted-foreground';
   return (
-    <span className={cn('font-mono text-xs tabular-nums', tone, className)}>{displayScore}</span>
+    <Badge
+      variant="outline"
+      className={cn('gap-1 font-mono text-[11px] tabular-nums', tone, className)}
+    >
+      {displayScore}
+    </Badge>
   );
 }

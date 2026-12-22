@@ -77,6 +77,7 @@ const ROWS: Record<string, JobListRow> = {
     score: null,
     displayScore: null,
     decision: DECISION,
+    firstDiscoveredAt: '2026-12-18T12:00:00.000Z',
     lastAttemptAt: null,
   },
   partial: {
@@ -145,8 +146,8 @@ describe('toJobRowViewModel', () => {
     expect(view.kind).toBe('job');
     if (view.kind !== 'job') return;
     expect(view.verdict).toBe('accepted');
-    expect(view.score).toBe(85);
-    expect(view.displayScore).toBe('85.0');
+    expect(view.score?.value).toBe(85);
+    expect(view.score?.display).toBe('85.0');
     expect(view.age).toBe('3 days ago');
     expect(view.company).toBe('Acme');
   });
@@ -156,7 +157,6 @@ describe('toJobRowViewModel', () => {
     expect(view.kind).toBe('job');
     if (view.kind !== 'job') return;
     expect(view.score).toBeNull();
-    expect(view.displayScore).toBeNull();
     expect(view.decision.status).toBe('saved');
   });
 

@@ -148,7 +148,7 @@ describe('JobsPage', () => {
   it('shows the empty state when nothing matches, and knows jobs exist', async () => {
     vi.mocked(api.listJobs).mockImplementation((params) =>
       Promise.resolve(
-        params.state === 'all'
+        params?.state === 'all'
           ? {
               schemaVersion: 1,
               state: 'all',

@@ -152,6 +152,7 @@ const JobListRowUnscoredSchema = z
     score: z.number().min(0).max(100).nullable(),
     displayScore: z.string().nullable(),
     decision: JobListDecisionSchema,
+    firstDiscoveredAt: iso8601,
     lastAttemptAt: iso8601.nullable(),
   })
   .strict();

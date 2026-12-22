@@ -17,7 +17,7 @@ function job(internalId: number, title: string): JobRowView {
     age: '1 day ago',
     decision: { status: null, seen: false, hasNote: false },
     score: null,
-    displayScore: null,
+    extraction: null,
     verdict: 'accepted',
     rejectionReasons: [],
   };
