@@ -428,6 +428,44 @@ describe('JobsListService', () => {
     });
   });
 
+  it('carries the rejection reasons as a list on rejected and all rows', async () => {
+    const rejected = await seedJob(harness.repositories, {
+      sourceJobId: '2002',
+      runId,
+      searchId,
+      extractionStatus: 'complete',
+      title: 'Junior Engineer',
+      company: 'Example Co',
+      location: 'Rotterdam',
+    });
+    await seedFilterResult(harness.repositories, {
+      jobId: rejected.jobId,
+      runId,
+      filterConfigVersionId,
+      outcome: 'rejected',
+      rejectionReasons: ['excluded_company:Example Co', 'title_excluded_keyword:junior:junior'],
+    });
+
+    const rejectedRows = await service.list({ state: 'rejected' });
+    expect(rejectedRows.rows[0]).toMatchObject({
+      state: 'rejected',
+      rejectionReason: 'excluded_company:Example Co; title_excluded_keyword:junior:junior',
+      rejectionReasons: ['excluded_company:Example Co', 'title_excluded_keyword:junior:junior'],
+    });
+
+    const allRows = jobRows((await service.list({ state: 'all' })).rows);
+    expect(allRows.find((row) => row.internalId === rejected.jobId)).toMatchObject({
+      state: 'all',
+      filter: 'rejected',
+      rejectionReasons: ['excluded_company:Example Co', 'title_excluded_keyword:junior:junior'],
+    });
+    expect(allRows.find((row) => row.internalId === 1)).toMatchObject({
+      state: 'all',
+      filter: 'accepted',
+      rejectionReasons: [],
+    });
+  });
+
   it('excludes hidden jobs by default and returns them with triage=hidden', async () => {
     await harness.repositories.jobDecisions.upsert(
       1,

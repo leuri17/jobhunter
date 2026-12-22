@@ -121,6 +121,7 @@ export interface JobListRowAll extends JobListRowCommon {
   readonly internalId: number;
   readonly sourceJobId: string;
   readonly filter: 'accepted' | 'rejected' | 'error' | '—';
+  readonly rejectionReasons: readonly string[];
   readonly scoreStatus: 'complete' | 'reused' | 'failed' | 'skipped' | 'cancelled' | '—';
   readonly title: string;
   readonly company: string;
@@ -167,6 +168,7 @@ export interface JobListRowRejected extends JobListRowCommon {
   readonly location: string;
   readonly scoreStatus: 'complete' | 'reused' | 'failed' | 'skipped' | 'cancelled' | '—';
   readonly rejectionReason: string;
+  readonly rejectionReasons: readonly string[];
   readonly filteredAt: string;
   readonly firstDiscoveredAt: string;
 }
