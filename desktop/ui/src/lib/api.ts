@@ -21,6 +21,7 @@ import type {
   TriageStatus,
   HealthResponse,
   ImportSourcesResponse,
+  ListJobsParams,
   ListJobsResponse,
   ListProfilesResponse,
   ListRunsResponse,
@@ -174,9 +175,11 @@ export const api = {
   extractProfile: () => request<ExtractProfileResponse>('POST', '/api/profile/extract'),
   editProfile: (id: string, profile: ProfessionalProfile) =>
     request<EditProfileResponse>('POST', `/api/profile/${id}/edit`, { profile }),
-  listJobs: (params: Record<string, string | number | undefined> = {}) => {
+  listJobs: (params: ListJobsParams) => {
     const qs = new URLSearchParams(
-      Object.entries(params).filter(([, v]) => v !== undefined) as [string, string][],
+      Object.entries(params)
+        .filter(([, value]) => value !== undefined)
+        .map(([key, value]) => [key, String(value)]),
     ).toString();
     return request<ListJobsResponse>('GET', `/api/jobs${qs ? `?${qs}` : ''}`);
   },

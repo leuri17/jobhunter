@@ -139,6 +139,26 @@ describe('useJobDecision', () => {
     expect(toast.add).toHaveBeenCalledWith({ type: 'success', title: 'Decision cleared.' });
   });
 
+  it('resolves true when the write succeeds', async () => {
+    const { result } = renderHook(() => useJobDecision(), { wrapper });
+    let outcome: boolean | undefined;
+    await act(async () => {
+      outcome = await result.current.bulkSetStatus([1], 'saved');
+    });
+    expect(outcome).toBe(true);
+  });
+
+  it('resolves false when the write fails', async () => {
+    vi.mocked(api.setJobDecisions).mockRejectedValue(new ApiError(500, 'internal_error', 'boom'));
+    const { result } = renderHook(() => useJobDecision(), { wrapper });
+    let outcome: boolean | undefined;
+    await act(async () => {
+      outcome = await result.current.bulkSetStatus([1], 'saved');
+    });
+    expect(outcome).toBe(false);
+    expect(result.current.error?.code).toBe('internal_error');
+  });
+
   it('keeps a stable action identity while a mutation is pending and after it settles', async () => {
     const pending = deferred<typeof DECISION>();
     vi.mocked(api.setJobDecision).mockReturnValue(pending.promise);

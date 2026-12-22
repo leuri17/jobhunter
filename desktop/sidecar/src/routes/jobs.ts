@@ -1,6 +1,12 @@
 import type { FastifyInstance } from 'fastify';
 import { pino, type Logger as PinoLogger } from 'pino';
-import { JobsListService, JobsShowService, type JobListState } from '@jobhunter/core/inspection';
+import {
+  JobsListService,
+  JobsShowService,
+  type JobListSort,
+  type JobListState,
+  type JobListTriageFilter,
+} from '@jobhunter/core/inspection';
 import { JobDecisionService } from '@jobhunter/core/triage';
 import {
   ReevaluationService,
@@ -32,6 +38,9 @@ export interface JobsRouteOptions {
   /** Opens the SQLite handle. */
   readonly jobsDbOpener?: () => Promise<DatabaseConnection>;
 }
+
+/** Page size the list route uses when the request does not send `limit`. */
+const DEFAULT_LIST_LIMIT = 50;
 
 /**
  * HTTP-body shape for `POST /api/jobs/reevaluate`. The body is a
@@ -70,6 +79,10 @@ export async function registerJobsRoutes(
       company?: string;
       location?: string;
       run?: string;
+      q?: string;
+      sort?: string;
+      page?: string;
+      triage?: string;
     };
   }>('/api/jobs', async (req) => {
     const handle = await openDb();
@@ -79,18 +92,31 @@ export async function registerJobsRoutes(
       const q = req.query;
       const runId =
         q.run !== undefined ? Number.parseInt(q.run.replace(/^run_/, ''), 10) : undefined;
+      const limit = q.limit !== undefined ? Number(q.limit) : undefined;
+      const page = q.page === undefined ? 1 : Number(q.page);
+      // A page that is not an integer >= 1 has no offset; `NaN` reaches the
+      // service's own validation so the request answers 400 instead of being
+      // coerced to the first page.
+      const offset =
+        Number.isInteger(page) && page >= 1 ? (page - 1) * (limit ?? DEFAULT_LIST_LIMIT) : NaN;
       const result = await service.list({
-        state: q.state ?? 'scored',
-        ...(q.limit !== undefined ? { limit: Number(q.limit) } : {}),
+        state: q.state ?? 'accepted',
+        ...(limit !== undefined ? { limit } : {}),
+        offset,
         ...(q.minScore !== undefined ? { minScore: Number(q.minScore) } : {}),
         ...(q.company !== undefined && q.company.length > 0 ? { company: q.company } : {}),
         ...(q.location !== undefined && q.location.length > 0 ? { location: q.location } : {}),
         ...(runId !== undefined && Number.isFinite(runId) ? { runId } : {}),
+        ...(q.q !== undefined ? { query: q.q } : {}),
+        ...(q.sort !== undefined ? { sort: q.sort as JobListSort } : {}),
+        ...(q.triage !== undefined ? { triage: q.triage as JobListTriageFilter } : {}),
       });
       return {
         schemaVersion: 1,
         state: result.state,
         limit: result.limit,
+        offset: result.offset,
+        total: result.total,
         returned: result.returned,
         jobs: result.rows,
       };

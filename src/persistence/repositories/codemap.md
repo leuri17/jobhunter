@@ -112,9 +112,9 @@ review-service,rejection-service,identifier-resolution}.ts` — full profile
 - `src/diagnostics/manager.ts`, `src/diagnostics/manager-default.ts` — use
   `diagnostics`.
 - `src/inspection/services/{jobs-list,jobs-show,runs-list,runs-show}-service.ts`
-  — read-only inspection; `JobsListService` leans on `JobRepository.listByState`
-  - state-specific ID helpers, `RunsShowService` on `PipelineRunRepository.
-findWithDetails`.
+  — read-only inspection; `JobsListService` leans on `JobRepository.listPage`
+  (ordering, filtering, `LIMIT`/`OFFSET` and the count in one transaction),
+  `RunsShowService` on `PipelineRunRepository.findWithDetails`.
 - `src/init/init-service.ts` — uses `applicationMetadata` for the
   `initialized_at` marker.
 - `src/triage/service.ts` — uses `jobDecisions` for the user's triage

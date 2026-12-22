@@ -13,6 +13,8 @@ import type {
   RunShowPayload,
 } from '../../src/inspection/state.js';
 
+const NO_DECISION = { status: null, seen: false, hasNote: false } as const;
+
 describe('formatJobListTable', () => {
   it('returns "(no jobs)" for empty input', () => {
     expect(formatJobListTable('scored', [], 120)).toBe('(no jobs)');
@@ -30,7 +32,10 @@ describe('formatJobListTable', () => {
         company: 'Acme',
         location: 'Rotterdam',
         overallScore: 85,
+        score: 85,
         displayScore: '85.0',
+        decision: NO_DECISION,
+        extraction: 'complete',
         firstDiscoveredAt: '2026-08-20T10:00:00.000Z',
       },
     ];
@@ -63,7 +68,10 @@ describe('formatJobListTable', () => {
         extraction: 'complete',
         filter: 'accepted',
         scoreStatus: 'complete',
-        score: '85.0',
+        rejectionReasons: [],
+        score: 85,
+        displayScore: '85.0',
+        decision: NO_DECISION,
         title: 'Engineer',
         company: 'Acme',
         location: 'Rotterdam',
@@ -109,6 +117,10 @@ describe('formatJobListTable', () => {
         missingFields: ['description'],
         errorCode: 'partial_extraction',
         discoveredAt: '2026-08-20T10:00:00.000Z',
+        score: null,
+        displayScore: null,
+        decision: NO_DECISION,
+        extraction: 'partial',
       },
     ];
     const out = formatJobListTable('partial', rows, 200);
@@ -129,7 +141,10 @@ describe('formatJobListTable', () => {
         company: 'Acme',
         location: 'Rotterdam',
         overallScore: 85,
+        score: 85,
         displayScore: '85.0',
+        decision: NO_DECISION,
+        extraction: 'complete',
         firstDiscoveredAt: '2026-08-20T10:00:00.000Z',
       },
     ];
@@ -155,7 +170,10 @@ describe('formatJobListTable', () => {
         company: 'B'.repeat(50),
         location: 'C'.repeat(50),
         overallScore: 85,
+        score: 85,
         displayScore: '85.0',
+        decision: NO_DECISION,
+        extraction: 'complete',
         firstDiscoveredAt: '2026-08-20T10:00:00.000Z',
       },
     ];
@@ -176,7 +194,10 @@ describe('formatJobListTable', () => {
         company: '',
         location: '',
         overallScore: 85,
+        score: 85,
         displayScore: '85.0',
+        decision: NO_DECISION,
+        extraction: 'complete',
         firstDiscoveredAt: '2026-08-20T10:00:00.000Z',
       },
     ];
@@ -187,6 +208,30 @@ describe('formatJobListTable', () => {
     // value is fundamentally absent — not for empty text cells.
     expect(out).toBeDefined();
     expect(out.split('\n').length).toBe(2); // header + 1 row
+  });
+
+  it('renders the em dash for an all row without a score', () => {
+    const rows: readonly JobListRow[] = [
+      {
+        state: 'all',
+        id: 'job_2',
+        internalId: 2,
+        sourceJobId: 'src-2',
+        extraction: 'complete',
+        filter: 'accepted',
+        scoreStatus: '—',
+        rejectionReasons: [],
+        score: null,
+        displayScore: null,
+        decision: NO_DECISION,
+        title: 'Engineer',
+        company: 'Acme',
+        location: 'Rotterdam',
+        firstDiscoveredAt: '2026-08-20T10:00:00.000Z',
+      },
+    ];
+    const out = formatJobListTable('all', rows, 200);
+    expect(out).toContain('—');
   });
 });
 

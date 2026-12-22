@@ -24,8 +24,11 @@ import type {
   WorkExperience,
 } from '@jobhunter/core/profile';
 import type {
+  JobListDecision,
   JobListRow,
+  JobListSort,
   JobListState,
+  JobListTriageFilter,
   JobShowPayload,
   RunListRow,
   RunShowPayload,
@@ -40,8 +43,11 @@ import type {
 // Re-export the inferred types under their original names for callers that
 // import directly from `./types`.
 export type {
+  JobListDecision,
   JobListRow,
+  JobListSort,
   JobListState,
+  JobListTriageFilter,
   JobShowPayload,
   RunListRow,
   RunShowPayload,
@@ -224,10 +230,26 @@ export interface EditProfileResponse {
   readonly derived: boolean;
 }
 
+/** Query parameters of `GET /api/jobs`. */
+export interface ListJobsParams {
+  readonly state: JobListState;
+  readonly limit?: number;
+  readonly page?: number;
+  readonly q?: string;
+  readonly sort?: JobListSort;
+  readonly run?: string;
+  readonly triage?: JobListTriageFilter;
+  readonly minScore?: number;
+  readonly company?: string;
+  readonly location?: string;
+}
+
 export interface ListJobsResponse {
   readonly schemaVersion: 1;
   readonly state: JobListState;
   readonly limit: number;
+  readonly offset: number;
+  readonly total: number;
   readonly returned: number;
   readonly jobs: readonly JobListRow[];
 }

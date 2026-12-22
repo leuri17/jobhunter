@@ -45,8 +45,16 @@ interface ProfileDetailRecord {
   readonly revisions: readonly unknown[];
 }
 
+type TriageStatus = 'saved' | 'applied' | 'hidden';
+
+interface JobDecisionState {
+  status: TriageStatus | null;
+  seen: boolean;
+  hasNote: boolean;
+}
+
 interface JobRecord {
-  readonly state: 'scored' | 'accepted' | 'rejected' | 'unscored';
+  readonly state: 'scored' | 'accepted' | 'rejected' | 'unscored' | 'partial';
   readonly id: string;
   readonly internalId: number;
   readonly sourceJobId: string;
@@ -54,8 +62,8 @@ interface JobRecord {
   readonly company: string;
   readonly location: string;
   readonly overallScore?: number;
-  readonly displayScore?: string;
   readonly firstDiscoveredAt: string;
+  decision: JobDecisionState;
 }
 
 interface RunRecord {
@@ -230,6 +238,8 @@ function seedProfiles(): {
 }
 
 function seedJobs(): readonly JobRecord[] {
+  const unseen: JobDecisionState = { status: null, seen: false, hasNote: false };
+  const seen: JobDecisionState = { status: null, seen: true, hasNote: false };
   return [
     {
       state: 'scored',
@@ -240,8 +250,8 @@ function seedJobs(): readonly JobRecord[] {
       company: 'Acme',
       location: 'Remote',
       overallScore: 91,
-      displayScore: '91',
-      firstDiscoveredAt: TIMESTAMP,
+      firstDiscoveredAt: '2026-01-01T00:00:00.000Z',
+      decision: { ...seen },
     },
     {
       state: 'scored',
@@ -252,8 +262,8 @@ function seedJobs(): readonly JobRecord[] {
       company: 'Globex',
       location: 'Berlin',
       overallScore: 84,
-      displayScore: '84',
-      firstDiscoveredAt: TIMESTAMP,
+      firstDiscoveredAt: '2026-01-02T00:00:00.000Z',
+      decision: { ...seen },
     },
     {
       state: 'scored',
@@ -264,8 +274,8 @@ function seedJobs(): readonly JobRecord[] {
       company: 'Initech',
       location: 'NYC',
       overallScore: 77,
-      displayScore: '77',
-      firstDiscoveredAt: TIMESTAMP,
+      firstDiscoveredAt: '2026-01-03T00:00:00.000Z',
+      decision: { ...seen },
     },
     {
       state: 'accepted',
@@ -275,7 +285,8 @@ function seedJobs(): readonly JobRecord[] {
       title: 'Principal SRE',
       company: 'Hooli',
       location: 'Remote',
-      firstDiscoveredAt: TIMESTAMP,
+      firstDiscoveredAt: '2026-01-04T00:00:00.000Z',
+      decision: { ...unseen },
     },
     {
       state: 'rejected',
@@ -285,7 +296,8 @@ function seedJobs(): readonly JobRecord[] {
       title: 'Junior QA Engineer',
       company: 'Soylent',
       location: 'Remote',
-      firstDiscoveredAt: TIMESTAMP,
+      firstDiscoveredAt: '2026-01-05T00:00:00.000Z',
+      decision: { ...unseen },
     },
     {
       state: 'unscored',
@@ -295,9 +307,143 @@ function seedJobs(): readonly JobRecord[] {
       title: 'Engineering Manager',
       company: 'Massive Dynamic',
       location: 'Boston',
-      firstDiscoveredAt: TIMESTAMP,
+      firstDiscoveredAt: '2026-01-06T00:00:00.000Z',
+      decision: { ...unseen },
+    },
+    {
+      state: 'accepted',
+      id: 'job_seed_accepted_b',
+      internalId: 7,
+      sourceJobId: 'li_007',
+      title: 'Platform Engineer',
+      company: 'Globex',
+      location: 'Berlin',
+      firstDiscoveredAt: '2026-01-07T00:00:00.000Z',
+      decision: { ...unseen },
+    },
+    {
+      state: 'accepted',
+      id: 'job_seed_hidden_a',
+      internalId: 9,
+      sourceJobId: 'li_009',
+      title: 'Hidden Staff Engineer',
+      company: 'Hooli',
+      location: 'Remote',
+      firstDiscoveredAt: '2026-01-09T00:00:00.000Z',
+      decision: { status: 'hidden', seen: true, hasNote: false },
+    },
+    {
+      state: 'partial',
+      id: 'job_seed_partial_a',
+      internalId: 8,
+      sourceJobId: 'li_008',
+      title: 'Partial Engineer',
+      company: 'Initech',
+      location: 'NYC',
+      firstDiscoveredAt: '2026-01-08T00:00:00.000Z',
+      decision: { ...unseen },
     },
   ];
+}
+
+/** One row of `GET /api/jobs`, in the shape the sidecar answers for its state. */
+function toListRow(job: JobRecord): Record<string, unknown> {
+  const score = job.overallScore ?? null;
+  const common = {
+    id: job.id,
+    internalId: job.internalId,
+    sourceJobId: job.sourceJobId,
+    score,
+    displayScore: score === null ? null : score.toFixed(1),
+    decision: { ...job.decision },
+    extraction: job.state === 'partial' ? 'partial' : 'complete',
+  };
+  switch (job.state) {
+    case 'scored':
+      return {
+        state: 'scored',
+        ...common,
+        title: job.title,
+        company: job.company,
+        location: job.location,
+        overallScore: score,
+        displayScore: (score ?? 0).toFixed(1),
+        firstDiscoveredAt: job.firstDiscoveredAt,
+      };
+    case 'accepted':
+      return {
+        state: 'accepted',
+        ...common,
+        title: job.title,
+        company: job.company,
+        location: job.location,
+        scoreStatus: score === null ? '—' : 'complete',
+        filteredAt: job.firstDiscoveredAt,
+        firstDiscoveredAt: job.firstDiscoveredAt,
+      };
+    case 'rejected':
+      return {
+        state: 'rejected',
+        ...common,
+        title: job.title,
+        company: job.company,
+        location: job.location,
+        scoreStatus: 'skipped',
+        rejectionReason: 'excluded_company:Soylent',
+        rejectionReasons: ['excluded_company:Soylent'],
+        filteredAt: job.firstDiscoveredAt,
+        firstDiscoveredAt: job.firstDiscoveredAt,
+      };
+    case 'unscored':
+      return {
+        state: 'unscored',
+        ...common,
+        title: job.title,
+        company: job.company,
+        location: job.location,
+        scoringStatus: 'pending',
+        lastAttemptAt: null,
+        firstDiscoveredAt: job.firstDiscoveredAt,
+      };
+    case 'partial':
+      return {
+        state: 'partial',
+        ...common,
+        linkedinJobId: job.sourceJobId,
+        availableTitle: job.title,
+        missingFields: ['description'],
+        errorCode: 'partial_extraction',
+        discoveredAt: job.firstDiscoveredAt,
+      };
+  }
+}
+
+function sortJobs(jobs: readonly JobRecord[], sort: string | undefined): JobRecord[] {
+  const rows = [...jobs];
+  switch (sort) {
+    case 'oldest':
+      return rows.sort((a, b) => a.firstDiscoveredAt.localeCompare(b.firstDiscoveredAt));
+    case 'company':
+      return rows.sort((a, b) => a.company.toLowerCase().localeCompare(b.company.toLowerCase()));
+    case 'score':
+      return rows.sort((a, b) => (b.overallScore ?? -1) - (a.overallScore ?? -1));
+    default:
+      return rows.sort((a, b) => b.firstDiscoveredAt.localeCompare(a.firstDiscoveredAt));
+  }
+}
+
+function resolveJob(jobs: readonly JobRecord[], id: string): JobRecord | undefined {
+  return jobs.find((job) => job.id === id) ?? jobs.find((job) => `job_${job.internalId}` === id);
+}
+
+function decisionPayload(job: JobRecord): Record<string, unknown> {
+  return {
+    jobId: job.internalId,
+    status: job.decision.status,
+    note: job.decision.hasNote ? 'A note' : null,
+    seenAt: job.decision.seen ? TIMESTAMP : null,
+    updatedAt: TIMESTAMP,
+  };
 }
 
 function seedRuns(): Map<string, RunRecord> {
@@ -329,9 +475,9 @@ function createInitialState(): AppState {
   };
 }
 
-function filterJobs(jobs: readonly JobRecord[], state: string): readonly JobRecord[] {
-  if (state === 'all') return jobs;
-  return jobs.filter((j) => j.state === state);
+function filterJobs(jobs: readonly JobRecord[], requested: string): readonly JobRecord[] {
+  if (requested === 'all') return jobs;
+  return jobs.filter((job) => job.state === requested);
 }
 
 function isSubsetPatch(patch: unknown): patch is Record<string, unknown> {
@@ -387,12 +533,12 @@ export async function buildFixtureSidecar(
   await app.register(cors, {
     origin: /^(http:\/\/(localhost|127\.0\.0\.1)(:\d+)?|tauri:\/\/localhost)$/,
     credentials: true,
-    // The desktop UI issues PATCH on /api/config and POST on every
-    // mutation route; @fastify/cors only allows GET/HEAD/POST by
-    // default, so the preflight for PATCH would otherwise 204 without
-    // `access-control-allow-methods: PATCH` and the browser would
-    // block the request.
-    methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
+    // The desktop UI issues PATCH on /api/config, PUT on the triage decision
+    // routes and POST on every other mutation route; @fastify/cors only allows
+    // GET/HEAD/POST by default, so the preflight for the others would 204
+    // without `access-control-allow-methods` and the browser would block the
+    // request.
+    methods: ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   });
 
   app.get('/api/health', async () => ({ schemaVersion: 1, status: 'ok' as const }));
@@ -560,19 +706,111 @@ export async function buildFixtureSidecar(
     Querystring: {
       state?: string;
       limit?: string;
+      page?: string;
+      q?: string;
+      sort?: string;
+      triage?: string;
+      run?: string;
       minScore?: string;
     };
   }>('/api/jobs', async (req) => {
-    const requested = req.query.state ?? 'scored';
-    const limit = req.query.limit !== undefined ? Number(req.query.limit) : 50;
-    const rows = filterJobs(state.jobs, requested).slice(0, Number.isFinite(limit) ? limit : 50);
+    const query = req.query;
+    const requested = query.state ?? 'accepted';
+    const limit =
+      query.limit !== undefined && Number.isFinite(Number(query.limit)) ? Number(query.limit) : 50;
+    const page = query.page === undefined ? 1 : Number(query.page);
+    const offset = Number.isInteger(page) && page >= 1 ? (page - 1) * limit : 0;
+
+    let rows = filterJobs(state.jobs, requested);
+    if (query.run !== undefined) rows = [];
+    rows = rows.filter((job) => {
+      switch (query.triage) {
+        case 'hidden':
+        case 'saved':
+        case 'applied':
+          return job.decision.status === query.triage;
+        case 'new':
+          return !job.decision.seen;
+        default:
+          return job.decision.status !== 'hidden';
+      }
+    });
+    const needle = query.q?.trim().toLowerCase();
+    if (needle !== undefined && needle !== '') {
+      rows = rows.filter((job) =>
+        `${job.title} ${job.company} ${job.location}`.toLowerCase().includes(needle),
+      );
+    }
+    if (query.minScore !== undefined && requested === 'scored') {
+      const minimum = Number(query.minScore);
+      if (Number.isFinite(minimum)) {
+        rows = rows.filter((job) => (job.overallScore ?? -1) >= minimum);
+      }
+    }
+
+    const sorted = sortJobs(rows, query.sort);
+    const pageRows = sorted.slice(offset, offset + limit);
     return {
       schemaVersion: 1,
       state: requested,
-      limit: Number.isFinite(limit) ? limit : 50,
-      returned: rows.length,
-      jobs: rows,
+      limit,
+      offset,
+      total: sorted.length,
+      returned: pageRows.length,
+      jobs: pageRows.map(toListRow),
     };
+  });
+
+  app.put<{ Params: { id: string }; Body: { status?: TriageStatus | null; note?: string | null } }>(
+    '/api/jobs/:id/decision',
+    async (req, reply) => {
+      const job = resolveJob(state.jobs, req.params.id);
+      if (job === undefined) {
+        reply.status(404);
+        return {
+          schemaVersion: 1,
+          error: { code: 'triage_job_not_found', message: `No job with id ${req.params.id}` },
+        };
+      }
+      const { status, note } = req.body ?? {};
+      job.decision = {
+        status: status === undefined ? job.decision.status : status,
+        seen: true,
+        hasNote: note === undefined ? job.decision.hasNote : note !== null && note !== '',
+      };
+      return { schemaVersion: 1, decision: decisionPayload(job) };
+    },
+  );
+
+  app.put<{ Body: { jobIds: number[]; status: TriageStatus | null } }>(
+    '/api/jobs/decisions',
+    async (req) => {
+      const ids = new Set(req.body?.jobIds ?? []);
+      let updated = 0;
+      for (const job of state.jobs) {
+        if (!ids.has(job.internalId)) continue;
+        job.decision = {
+          status: req.body.status ?? null,
+          seen: true,
+          hasNote: job.decision.hasNote,
+        };
+        updated += 1;
+      }
+      return { schemaVersion: 1, updated };
+    },
+  );
+
+  app.post<{ Params: { id: string } }>('/api/jobs/:id/seen', async (req, reply) => {
+    const job = resolveJob(state.jobs, req.params.id);
+    if (job === undefined) {
+      reply.status(404);
+      return {
+        schemaVersion: 1,
+        error: { code: 'triage_job_not_found', message: `No job with id ${req.params.id}` },
+      };
+    }
+    job.decision = { ...job.decision, seen: true };
+    return { schemaVersion: 1, decision: decisionPayload(job) };
   });
 
   app.get<{ Params: { id: string } }>('/api/jobs/:id', async (req, reply) => {
@@ -606,7 +844,7 @@ export async function buildFixtureSidecar(
       },
       currentScore: {
         overallScore: job.overallScore ?? null,
-        displayScore: job.displayScore ?? null,
+        displayScore: job.overallScore === undefined ? null : job.overallScore.toFixed(1),
         categoryScores: [],
         explanation: null,
         matches: [],

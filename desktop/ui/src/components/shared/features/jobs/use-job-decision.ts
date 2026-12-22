@@ -31,10 +31,13 @@ function titleFor(action: DecisionAction, updated: number): string {
 }
 
 export interface UseJobDecision {
-  readonly setStatus: (jobId: string, status: TriageStatus | null) => Promise<void>;
-  readonly setNote: (jobId: string, note: string | null) => Promise<void>;
-  readonly markSeen: (jobId: string) => Promise<void>;
-  readonly bulkSetStatus: (jobIds: readonly number[], status: TriageStatus | null) => Promise<void>;
+  readonly setStatus: (jobId: string, status: TriageStatus | null) => Promise<boolean>;
+  readonly setNote: (jobId: string, note: string | null) => Promise<boolean>;
+  readonly markSeen: (jobId: string) => Promise<boolean>;
+  readonly bulkSetStatus: (
+    jobIds: readonly number[],
+    status: TriageStatus | null,
+  ) => Promise<boolean>;
   readonly pending: boolean;
   readonly error: ApiError | null;
   readonly clearError: () => void;
@@ -43,11 +46,13 @@ export interface UseJobDecision {
 /**
  * Mutations for the user's triage decisions.
  *
- * Every action resolves: a failure surfaces through `error` (render it with
- * `ApiErrorDialog`) instead of rejecting, and a later success clears it.
- * Marking a job seen is silent on both success and failure — it must never
- * interrupt reading a job. The returned actions keep a stable identity, so
- * they are safe in an effect's dependency array.
+ * Every action resolves to whether the write landed: a failure surfaces
+ * through `error` (render it with `ApiErrorDialog`) instead of rejecting, and
+ * a later success clears it. The boolean is what lets a caller keep a
+ * selection or withhold an announcement until the write is real. Marking a job
+ * seen is silent on both success and failure — it must never interrupt reading
+ * a job. The returned actions keep a stable identity, so they are safe in an
+ * effect's dependency array.
  */
 export function useJobDecision(): UseJobDecision {
   const queryClient = useQueryClient();
@@ -86,11 +91,13 @@ export function useJobDecision(): UseJobDecision {
   const { mutateAsync } = mutation;
 
   const run = useCallback(
-    async (action: DecisionAction): Promise<void> => {
+    async (action: DecisionAction): Promise<boolean> => {
       try {
         await mutateAsync(action);
+        return true;
       } catch {
         // The failure is exposed through `error`; callers must not see a rejection.
+        return false;
       }
     },
     [mutateAsync],

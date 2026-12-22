@@ -137,6 +137,10 @@ export const ACTION_GUIDANCE = {
       'Nothing was saved. Your edits are still in the form — saving creates a new filter version.',
     actionLabel: 'Retry saving',
   },
+  jobsTriage: {
+    message: 'Nothing was saved. Your selection is still there, so you can try again.',
+    actionLabel: 'Try again',
+  },
 } as const satisfies Record<string, ActionGuidance>;
 
 /**

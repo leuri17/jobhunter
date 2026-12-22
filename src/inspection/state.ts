@@ -59,6 +59,45 @@ export const JOB_LIST_STATES: readonly JobListState[] = [
   'scoring-errors',
 ] as const;
 
+/** Sort keys accepted by the job list query. */
+export type JobListSort = 'newest' | 'oldest' | 'score' | 'company';
+
+export const JOB_LIST_SORTS: readonly JobListSort[] = [
+  'newest',
+  'oldest',
+  'score',
+  'company',
+] as const;
+
+/** Triage filters accepted by the job list query. */
+export type JobListTriageFilter = 'saved' | 'applied' | 'hidden' | 'new';
+
+export const JOB_LIST_TRIAGE_FILTERS: readonly JobListTriageFilter[] = [
+  'saved',
+  'applied',
+  'hidden',
+  'new',
+] as const;
+
+/** The user's own triage state for one job. */
+export interface JobListDecision {
+  readonly status: 'saved' | 'applied' | 'hidden' | null;
+  readonly seen: boolean;
+  readonly hasNote: boolean;
+}
+
+/**
+ * Fields every job-shaped row variant carries, so a single renderer can read
+ * them without narrowing: the triage decision, the score (`null` when the job
+ * has none — a normal state, never a placeholder) and the extraction status.
+ */
+export interface JobListRowCommon {
+  readonly decision: JobListDecision;
+  readonly score: number | null;
+  readonly displayScore: string | null;
+  readonly extraction: 'complete' | 'partial' | 'failed';
+}
+
 /**
  * Discriminated-union row shape for `jobs list`.
  * The discriminator is `state`; every variant carries the exact
@@ -76,15 +115,14 @@ export type JobListRow =
   | JobListRowScoringErrors;
 
 /** `all` (no filter) row. */
-export interface JobListRowAll {
+export interface JobListRowAll extends JobListRowCommon {
   readonly state: 'all';
   readonly id: string;
   readonly internalId: number;
   readonly sourceJobId: string;
-  readonly extraction: 'complete' | 'partial' | 'failed';
   readonly filter: 'accepted' | 'rejected' | 'error' | '—';
+  readonly rejectionReasons: readonly string[];
   readonly scoreStatus: 'complete' | 'reused' | 'failed' | 'skipped' | 'cancelled' | '—';
-  readonly score: string;
   readonly title: string;
   readonly company: string;
   readonly location: string;
@@ -92,7 +130,7 @@ export interface JobListRowAll {
 }
 
 /** row filtered to scored jobs. */
-export interface JobListRowScored {
+export interface JobListRowScored extends JobListRowCommon {
   readonly state: 'scored';
   readonly id: string;
   readonly internalId: number;
@@ -106,7 +144,7 @@ export interface JobListRowScored {
 }
 
 /** row filtered to accepted jobs. */
-export interface JobListRowAccepted {
+export interface JobListRowAccepted extends JobListRowCommon {
   readonly state: 'accepted';
   readonly id: string;
   readonly internalId: number;
@@ -116,10 +154,11 @@ export interface JobListRowAccepted {
   readonly location: string;
   readonly scoreStatus: 'complete' | 'reused' | 'failed' | 'skipped' | 'cancelled' | '—';
   readonly filteredAt: string;
+  readonly firstDiscoveredAt: string;
 }
 
 /** row filtered to rejected jobs. */
-export interface JobListRowRejected {
+export interface JobListRowRejected extends JobListRowCommon {
   readonly state: 'rejected';
   readonly id: string;
   readonly internalId: number;
@@ -129,11 +168,13 @@ export interface JobListRowRejected {
   readonly location: string;
   readonly scoreStatus: 'complete' | 'reused' | 'failed' | 'skipped' | 'cancelled' | '—';
   readonly rejectionReason: string;
+  readonly rejectionReasons: readonly string[];
   readonly filteredAt: string;
+  readonly firstDiscoveredAt: string;
 }
 
 /** row filtered to unscored jobs. */
-export interface JobListRowUnscored {
+export interface JobListRowUnscored extends JobListRowCommon {
   readonly state: 'unscored';
   readonly id: string;
   readonly internalId: number;
@@ -143,10 +184,11 @@ export interface JobListRowUnscored {
   readonly location: string;
   readonly scoringStatus: 'pending' | 'failed' | 'cancelled' | 'skipped';
   readonly lastAttemptAt: string | null;
+  readonly firstDiscoveredAt: string;
 }
 
 /** row filtered to partial jobs. */
-export interface JobListRowPartial {
+export interface JobListRowPartial extends JobListRowCommon {
   readonly state: 'partial';
   readonly id: string;
   readonly internalId: number;
@@ -170,7 +212,7 @@ export interface JobListRowFailed {
 }
 
 /** row showing filter errors. */
-export interface JobListRowFilterErrors {
+export interface JobListRowFilterErrors extends JobListRowCommon {
   readonly state: 'filter-errors';
   readonly id: string;
   readonly internalId: number;
@@ -179,10 +221,11 @@ export interface JobListRowFilterErrors {
   readonly company: string;
   readonly errorCode: string;
   readonly lastAttemptAt: string;
+  readonly firstDiscoveredAt: string;
 }
 
 /** row showing scoring errors. */
-export interface JobListRowScoringErrors {
+export interface JobListRowScoringErrors extends JobListRowCommon {
   readonly state: 'scoring-errors';
   readonly id: string;
   readonly internalId: number;
@@ -192,6 +235,7 @@ export interface JobListRowScoringErrors {
   readonly errorCode: string;
   readonly attempts: number;
   readonly lastAttemptAt: string;
+  readonly firstDiscoveredAt: string;
 }
 
 /**
@@ -207,8 +251,13 @@ export interface JobListResult {
     readonly company: string | null;
     readonly location: string | null;
     readonly runId: number | null;
+    readonly query: string | null;
+    readonly sort: JobListSort;
+    readonly triage: JobListTriageFilter | null;
   };
   readonly limit: number;
+  readonly offset: number;
+  readonly total: number;
   readonly returned: number;
 }
 

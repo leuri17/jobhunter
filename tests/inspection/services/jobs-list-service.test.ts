@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { JobsListService } from '../../../src/inspection/services/jobs-list-service.js';
+import type { JobListRow } from '../../../src/inspection/state.js';
 import { InspectionValidationError } from '../../../src/inspection/errors.js';
 import {
   buildInspectionHarness,
@@ -27,6 +28,13 @@ import {
  * `failed` are exercised via the same fixture (the SQL-driven
  * repository handles each state uniformly).
  */
+type JobShapedRow = Exclude<JobListRow, { state: 'failed' }>;
+
+/** The page rows of a job-shaped state — every assertion below asks for one. */
+function jobRows(rows: readonly JobListRow[]): readonly JobShapedRow[] {
+  return rows.filter((row): row is JobShapedRow => row.state !== 'failed');
+}
+
 describe('JobsListService', () => {
   let harness: InspectionHarness;
   let service: JobsListService;
@@ -171,21 +179,36 @@ describe('JobsListService', () => {
     harness.cleanup();
   });
 
-  it('returns the 2 scored jobs in score-DESC order for the scored view', async () => {
+  it('returns the scored jobs newest first by default', async () => {
     const result = await service.list({ state: 'scored' });
     expect(result.state).toBe('scored');
     expect(result.rows).toHaveLength(2);
-    // First row is the higher-scoring job (95).
+    // Every fixture job shares one discovery timestamp, so the documented
+    // tie-break (job id ASC) decides the order.
+    expect(jobRows(result.rows).map((row) => row.internalId)).toEqual([1, 2]);
+    expect(result.returned).toBe(2);
+    expect(result.offset).toBe(0);
+    expect(result.total).toBe(2);
+  });
+
+  it('orders by score before applying the limit', async () => {
+    const result = await service.list({ state: 'scored', sort: 'score', limit: 1 });
+    expect(result.rows).toHaveLength(1);
     expect(result.rows[0]?.state).toBe('scored');
     if (result.rows[0]?.state === 'scored') {
       expect(result.rows[0].overallScore).toBe(95);
       expect(result.rows[0].displayScore).toBe('95.0');
     }
-    if (result.rows[1]?.state === 'scored') {
-      expect(result.rows[1].overallScore).toBe(85);
-      expect(result.rows[1].displayScore).toBe('85.0');
-    }
-    expect(result.returned).toBe(2);
+    expect(result.total).toBe(2);
+  });
+
+  it('pages with offset without losing or repeating rows', async () => {
+    const first = await service.list({ state: 'scored', sort: 'score', limit: 1, offset: 0 });
+    const second = await service.list({ state: 'scored', sort: 'score', limit: 1, offset: 1 });
+    expect(jobRows(first.rows).map((row) => row.internalId)).toEqual([2]);
+    expect(jobRows(second.rows).map((row) => row.internalId)).toEqual([1]);
+    expect(second.offset).toBe(1);
+    expect(second.total).toBe(2);
   });
 
   it('returns the unfiltered complete job for the unscored view', async () => {
@@ -209,17 +232,16 @@ describe('JobsListService', () => {
     }
   });
 
-  it('filters the allJobs view by minScore to scored jobs >= 50', async () => {
-    const result = await service.list({ state: 'all', minScore: 50 });
-    // Both scored jobs (85 + 95) are >= 50; the unfiltered + partial
-    // + failed rows are excluded by the minScore filter.
-    expect(result.rows.length).toBe(2);
-    for (const row of result.rows) {
-      expect(row.state).toBe('all');
-      if (row.state === 'all') {
-        expect(row.score).not.toBe('—');
-      }
-    }
+  it('applies minScore to the scored view', async () => {
+    const result = await service.list({ state: 'scored', minScore: 90 });
+    expect(jobRows(result.rows).map((row) => row.internalId)).toEqual([2]);
+    expect(result.refinements.minimumScore).toBe(90);
+  });
+
+  it('ignores minScore outside the scored view', async () => {
+    const result = await service.list({ state: 'all', minScore: 90 });
+    expect(result.rows).toHaveLength(5);
+    expect(result.refinements.minimumScore).toBeNull();
   });
 
   it('filters the scored view by case-insensitive substring match on company', async () => {
@@ -304,19 +326,164 @@ describe('JobsListService', () => {
     expect(scoped.refinements.runId).toBe(runId);
   });
 
-  it('returns the refinements envelope exactly as supplied (sans the company lowercase)', async () => {
+  it('echoes the validated refinements in the envelope', async () => {
     const result = await service.list({
-      state: 'all',
+      state: 'scored',
       minScore: 0,
       company: 'Example',
       location: 'Rotterdam',
+      query: 'engineer',
+      sort: 'oldest',
+      triage: 'new',
     });
     expect(result.refinements).toEqual({
       minimumScore: 0,
       company: 'example',
       location: 'rotterdam',
       runId: null,
+      query: 'engineer',
+      sort: 'oldest',
+      triage: 'new',
     });
+    expect(result.offset).toBe(0);
+    expect(result.limit).toBe(50);
+  });
+
+  it('defaults the sort to newest and the query and triage filter to none', async () => {
+    const result = await service.list({ state: 'scored' });
+    expect(result.refinements.sort).toBe('newest');
+    expect(result.refinements.triage).toBeNull();
+    expect(result.refinements.query).toBeNull();
+  });
+
+  it('rejects a negative or fractional offset', async () => {
+    await expect(service.list({ state: 'scored', offset: -1 })).rejects.toMatchObject({
+      code: 'jobs_list_invalid_offset',
+    });
+    await expect(service.list({ state: 'scored', offset: 1.5 })).rejects.toMatchObject({
+      code: 'jobs_list_invalid_offset',
+    });
+  });
+
+  it('rejects an unknown state', async () => {
+    await expect(service.list({ state: 'bogus' as never })).rejects.toMatchObject({
+      code: 'jobs_list_invalid_state',
+    });
+  });
+
+  it('rejects an unknown sort', async () => {
+    await expect(service.list({ state: 'scored', sort: 'bogus' as never })).rejects.toMatchObject({
+      code: 'jobs_list_invalid_sort',
+    });
+  });
+
+  it('rejects a query longer than 120 characters', async () => {
+    await expect(service.list({ state: 'scored', query: 'x'.repeat(121) })).rejects.toMatchObject({
+      code: 'jobs_list_invalid_query',
+    });
+  });
+
+  it('rejects an unknown triage filter', async () => {
+    await expect(service.list({ state: 'scored', triage: 'bogus' as never })).rejects.toMatchObject(
+      { code: 'jobs_list_invalid_triage' },
+    );
+  });
+
+  it('passes the search query through to the repository', async () => {
+    const result = await service.list({ state: 'accepted', query: 'staff' });
+    expect(jobRows(result.rows).map((row) => row.internalId)).toEqual([2]);
+    expect(result.refinements.query).toBe('staff');
+  });
+
+  it('decorates every job-shaped row with its decision, score and extraction status', async () => {
+    await harness.repositories.jobDecisions.upsert(
+      1,
+      { status: 'saved', note: 'call back', seenAt: FIXTURE_TS },
+      FIXTURE_TS,
+    );
+
+    const result = await service.list({ state: 'accepted' });
+    expect(jobRows(result.rows).find((row) => row.internalId === 1)).toMatchObject({
+      state: 'accepted',
+      decision: { status: 'saved', seen: true, hasNote: true },
+      score: 85,
+      displayScore: '85.0',
+      extraction: 'complete',
+      firstDiscoveredAt: FIXTURE_TS,
+    });
+    expect(jobRows(result.rows).find((row) => row.internalId === 3)).toMatchObject({
+      state: 'accepted',
+      decision: { status: null, seen: false, hasNote: false },
+      score: null,
+      displayScore: null,
+      extraction: 'complete',
+    });
+  });
+
+  it('reports a numeric score on the all row', async () => {
+    const result = await service.list({ state: 'all' });
+    expect(jobRows(result.rows).find((row) => row.internalId === 1)).toMatchObject({
+      state: 'all',
+      score: 85,
+      displayScore: '85.0',
+    });
+    expect(jobRows(result.rows).find((row) => row.internalId === 3)).toMatchObject({
+      state: 'all',
+      score: null,
+      displayScore: null,
+    });
+  });
+
+  it('carries the rejection reasons as a list on rejected and all rows', async () => {
+    const rejected = await seedJob(harness.repositories, {
+      sourceJobId: '2002',
+      runId,
+      searchId,
+      extractionStatus: 'complete',
+      title: 'Junior Engineer',
+      company: 'Example Co',
+      location: 'Rotterdam',
+    });
+    await seedFilterResult(harness.repositories, {
+      jobId: rejected.jobId,
+      runId,
+      filterConfigVersionId,
+      outcome: 'rejected',
+      rejectionReasons: ['excluded_company:Example Co', 'title_excluded_keyword:junior:junior'],
+    });
+
+    const rejectedRows = await service.list({ state: 'rejected' });
+    expect(rejectedRows.rows[0]).toMatchObject({
+      state: 'rejected',
+      rejectionReason: 'excluded_company:Example Co; title_excluded_keyword:junior:junior',
+      rejectionReasons: ['excluded_company:Example Co', 'title_excluded_keyword:junior:junior'],
+    });
+
+    const allRows = jobRows((await service.list({ state: 'all' })).rows);
+    expect(allRows.find((row) => row.internalId === rejected.jobId)).toMatchObject({
+      state: 'all',
+      filter: 'rejected',
+      rejectionReasons: ['excluded_company:Example Co', 'title_excluded_keyword:junior:junior'],
+    });
+    expect(allRows.find((row) => row.internalId === 1)).toMatchObject({
+      state: 'all',
+      filter: 'accepted',
+      rejectionReasons: [],
+    });
+  });
+
+  it('excludes hidden jobs by default and returns them with triage=hidden', async () => {
+    await harness.repositories.jobDecisions.upsert(
+      1,
+      { status: 'hidden', seenAt: FIXTURE_TS },
+      FIXTURE_TS,
+    );
+
+    const visible = await service.list({ state: 'accepted' });
+    expect(jobRows(visible.rows).map((row) => row.internalId)).toEqual([2, 3]);
+
+    const hidden = await service.list({ state: 'accepted', triage: 'hidden' });
+    expect(jobRows(hidden.rows).map((row) => row.internalId)).toEqual([1]);
   });
 
   it('returns all 5 jobs without refinements for the allJobs view', async () => {

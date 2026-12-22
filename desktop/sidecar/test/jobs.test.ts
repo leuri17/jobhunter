@@ -509,3 +509,259 @@ describe('job decision endpoints (#413)', () => {
     expect(check.json().decision.status).toBeNull();
   });
 });
+
+describe('GET /api/jobs list parameters (#365)', () => {
+  interface ListBody {
+    state: string;
+    limit: number;
+    offset: number;
+    total: number;
+    returned: number;
+    jobs: { title: string; company: string }[];
+  }
+
+  let app: FastifyInstance;
+  let home: string;
+
+  /**
+   * Five jobs, newest last: Alpha (accepted, scored 85, hidden), Beta
+   * (accepted, unscored), Gamma (accepted, scored 70), Delta (rejected),
+   * Epsilon (accepted, unscored). The default view therefore lists Epsilon,
+   * Gamma and Beta.
+   */
+  async function seedListFixture(repositories: Repositories): Promise<void> {
+    const timestamp = '2026-12-20T09:00:00.000Z';
+    const run = await repositories.pipelineRuns.createRunWithSearches(
+      {
+        startTimestamp: timestamp,
+        configSnapshotJson: {},
+        configSchemaVersion: 1,
+        configHash: 'h-jobs-list',
+        applicationVersion: '0.1.0',
+      },
+      [
+        {
+          pipelineRunId: 0,
+          searchQuery: 'engineer',
+          locationName: 'Rotterdam',
+          geoId: '1',
+          generatedUrl: 'https://www.linkedin.com/jobs/search/?q=engineer',
+          startTimestamp: timestamp,
+        },
+      ],
+    );
+
+    await ensureDefaultFilterConfig(repositories);
+    const filterConfig = await repositories.filterConfigurations.findActive();
+    if (filterConfig === null) throw new Error('no active filter configuration');
+
+    const seeds = [
+      {
+        sourceJobId: '3650001',
+        title: 'Alpha Engineer',
+        company: 'Acme',
+        location: 'Rotterdam',
+        day: '01',
+        outcome: 'accepted',
+        score: 85,
+        status: 'hidden',
+      },
+      {
+        sourceJobId: '3650002',
+        title: 'Beta Engineer',
+        company: 'Globex',
+        location: 'Amsterdam',
+        day: '02',
+        outcome: 'accepted',
+        score: null,
+        status: null,
+      },
+      {
+        sourceJobId: '3650003',
+        title: 'Gamma Engineer',
+        company: 'Initech',
+        location: 'Berlin',
+        day: '03',
+        outcome: 'accepted',
+        score: 70,
+        status: null,
+      },
+      {
+        sourceJobId: '3650004',
+        title: 'Delta Engineer',
+        company: 'Beta Corp',
+        location: 'Lisbon',
+        day: '04',
+        outcome: 'rejected',
+        score: null,
+        status: null,
+      },
+      {
+        sourceJobId: '3650005',
+        title: 'Epsilon Engineer',
+        company: 'Acme Labs',
+        location: 'Madrid',
+        day: '05',
+        outcome: 'accepted',
+        score: null,
+        status: null,
+      },
+    ] as const;
+
+    for (const seed of seeds) {
+      const discoveredAt = `2026-12-${seed.day}T09:00:00.000Z`;
+      const { jobId } = await repositories.jobs.recordNewJob({
+        job: {
+          sourceJobId: seed.sourceJobId,
+          extractionStatus: 'complete',
+          title: seed.title,
+          company: seed.company,
+          location: seed.location,
+          description: 'Build the job search pipeline.',
+          firstDiscoveryTimestamp: discoveredAt,
+          lastRediscoveryTimestamp: discoveredAt,
+          createdTimestamp: discoveredAt,
+          updatedTimestamp: discoveredAt,
+          successfulMethod: 'search_detail_panel',
+        },
+        discoveryEvent: {
+          jobId: 0,
+          pipelineRunId: run.runId,
+          searchExecutionId: run.searchIds[0]!,
+          timestamp: discoveredAt,
+          isNew: true,
+          currentExtractionState: 'complete',
+          extractionAttempted: true,
+          skipReason: null,
+        },
+      });
+      await repositories.filterResults.activateResult({
+        jobId,
+        pipelineRunId: run.runId,
+        filterConfigVersionId: filterConfig.id,
+        filterConfigHash: filterConfig.contentHash,
+        filterImplementationVersion: FILTER_IMPLEMENTATION_VERSION,
+        fingerprint: `fp-${seed.sourceJobId}`,
+        timestamp: discoveredAt,
+        overallOutcome: seed.outcome,
+        rulesEvaluated: [],
+        rulesPassed: [],
+        rulesFailed: [],
+        ...(seed.outcome === 'rejected'
+          ? { rejectionReasons: ['excluded_company:Beta Corp'] }
+          : {}),
+      });
+      if (seed.score !== null) {
+        await repositories.scoreResults.activateResult({
+          jobId,
+          pipelineRunId: run.runId,
+          fingerprint: `score-fp-${seed.sourceJobId}`,
+          timestamp: discoveredAt,
+          promptVersion: 'v1',
+          rubricVersion: '1',
+          model: 'gpt-5.6-sol',
+          reasoningEffort: 'medium',
+          scorerImplementationVersion: '1',
+          categoryScores: [],
+          overallScore: seed.score,
+          success: true,
+        });
+      }
+      if (seed.status !== null) {
+        await repositories.jobDecisions.upsert(
+          jobId,
+          { status: seed.status, seenAt: discoveredAt },
+          discoveredAt,
+        );
+      }
+    }
+  }
+
+  beforeAll(async () => {
+    app = Fastify();
+    home = mkdtempSync(join(tmpdir(), 'jobhunter-jobs-list-'));
+    const databasePath = join(home, 'jobhunter.sqlite');
+    const setup = createDatabaseConnection(databasePath);
+    try {
+      runMigrations(setup, { migrationsFolder: resolveRepoRootForMigrations() });
+      await seedListFixture(createRepositories(setup));
+    } finally {
+      setup.close();
+    }
+    app.setErrorHandler((error, _req, reply) => {
+      reply.status(statusFor(error)).send(envelopeFor(error));
+    });
+    await registerJobsRoutes(app, {
+      jobsDbOpener: async () => createDatabaseConnection(databasePath),
+      rootLogger: pino({ level: 'silent' }),
+    });
+  });
+
+  afterAll(async () => {
+    await app.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('defaults to the accepted view', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs' });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as ListBody;
+    expect(body.state).toBe('accepted');
+    expect(body.offset).toBe(0);
+    expect(body.total).toBe(3);
+    expect(body.jobs.map((job) => job.title)).toEqual([
+      'Epsilon Engineer',
+      'Gamma Engineer',
+      'Beta Engineer',
+    ]);
+  });
+
+  it('answers offset, total and returned for a page', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs?state=all&limit=2&page=2' });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as ListBody;
+    expect(body).toMatchObject({ state: 'all', limit: 2, offset: 2, total: 4, returned: 2 });
+    expect(body.jobs.map((job) => job.title)).toEqual(['Gamma Engineer', 'Beta Engineer']);
+  });
+
+  it('filters by the search query', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs?q=acme' });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as ListBody).jobs.map((job) => job.title)).toEqual(['Epsilon Engineer']);
+  });
+
+  it('sorts by company', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs?state=all&sort=company' });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as ListBody).jobs.map((job) => job.company)).toEqual([
+      'Acme Labs',
+      'Beta Corp',
+      'Globex',
+      'Initech',
+    ]);
+  });
+
+  it.each(['0', 'abc', '1.5'])('answers 400 for page=%s', async (page) => {
+    const res = await app.inject({ method: 'GET', url: `/api/jobs?page=${page}` });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('jobs_list_invalid_offset');
+  });
+
+  it('answers 400 for an unknown state', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs?state=bogus' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('jobs_list_invalid_state');
+  });
+
+  it('returns only the hidden jobs for triage=hidden', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs?state=all&triage=hidden' });
+    expect(res.statusCode).toBe(200);
+    expect((res.json() as ListBody).jobs.map((job) => job.title)).toEqual(['Alpha Engineer']);
+  });
+
+  it('answers an empty list for an unknown run', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs?state=all&run=run_999' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toMatchObject({ total: 0, returned: 0, jobs: [] });
+  });
+});
