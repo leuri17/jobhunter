@@ -11,7 +11,7 @@
  */
 
 import { InspectionNotFoundError } from '../errors.js';
-import type { JobShowPayload } from '../state.js';
+import type { JobShowPayload, JobShowRuleEvaluation } from '../state.js';
 import { formatDisplayScore } from '../../scoring/score-formula.js';
 import { resolveJobIdentifier } from '../../persistence/identifiers.js';
 import type { Repositories } from '../../persistence/repositories/index.js';
@@ -75,12 +75,14 @@ export class JobsShowService {
     }
 
     // Step 3: fetch the supporting rows in parallel.
-    const [discoveryHistory, filterResults, scoreResults, attempts] = await Promise.all([
-      this.repositories.jobs.listDiscoveryEventsByJob(row.id),
-      this.repositories.filterResults.listByJob(row.id),
-      this.repositories.scoreResults.listByJob(row.id),
-      this.repositories.jobs.listExtractionAttemptsByJob(row.id),
-    ]);
+    const [discoveryHistory, filterResults, scoreResults, attempts, decisionRow] =
+      await Promise.all([
+        this.repositories.jobs.listDiscoveryEventsByJob(row.id),
+        this.repositories.filterResults.listByJob(row.id),
+        this.repositories.scoreResults.listByJob(row.id),
+        this.repositories.jobs.listExtractionAttemptsByJob(row.id),
+        this.repositories.jobDecisions.findByJobId(row.id),
+      ]);
 
     void attempts; // attempts feed the test fixtures; the show
     // payload does not surface them directly.
@@ -117,6 +119,8 @@ export class JobsShowService {
             : rejectionReasonsAsStrings(activeFilter.rejectionReasons),
         filteredAt: activeFilter === null ? null : activeFilter.timestamp,
         hasHistory: historyHasAny,
+        configVersionId: activeFilter === null ? null : activeFilter.filterConfigVersionId,
+        rules: ruleEvaluations(activeFilter?.rulesEvaluated),
       },
       currentScore: {
         overallScore: activeScore === null ? null : activeScore.overallScore,
@@ -130,6 +134,18 @@ export class JobsShowService {
         recommendationSummary: activeScore?.recommendationSummary ?? null,
         timestamp: activeScore === null ? null : activeScore.timestamp,
         hasHistory: scoreHistoryHasAny,
+        success: activeScore?.success ?? false,
+        errorCode: activeScore?.errorCode ?? null,
+        model: activeScore?.model ?? null,
+        reasoningEffort: activeScore?.reasoningEffort ?? null,
+        promptVersion: activeScore?.promptVersion ?? null,
+        rubricVersion: activeScore?.rubricVersion ?? null,
+      },
+      decision: {
+        status: decisionRow?.status ?? null,
+        note: decisionRow?.note ?? null,
+        seenAt: decisionRow?.seenAt ?? null,
+        updatedAt: decisionRow?.updatedAt ?? null,
       },
       timestamps: {
         firstDiscoveredAt: row.firstDiscoveryTimestamp,
@@ -165,6 +181,56 @@ function scoreStringField(value: readonly unknown[] | null | undefined): readonl
   for (const v of value) {
     if (typeof v === 'string') out.push(v);
     else out.push(String(v));
+  }
+  return out;
+}
+
+const RULE_FIELDS: readonly JobShowRuleEvaluation['field'][] = [
+  'company',
+  'title',
+  'description',
+  'seniority',
+  'languages',
+];
+
+const RULE_OUTCOMES: readonly JobShowRuleEvaluation['outcome'][] = [
+  'passed',
+  'failed',
+  'abstained',
+];
+
+/**
+ * Project the persisted `rules_evaluated_json` column onto the payload's rule
+ * shape. A stored entry that cannot satisfy the shape (not an object, a
+ * non-string `ruleId` / `reason`, a `field` or `outcome` outside the union) is
+ * skipped so a corrupt row can never break the page; the valid siblings
+ * survive. A non-object `details` becomes `{}`.
+ */
+function ruleEvaluations(value: readonly unknown[] | undefined): readonly JobShowRuleEvaluation[] {
+  if (value === undefined) return [];
+  const out: JobShowRuleEvaluation[] = [];
+  for (const entry of value) {
+    if (entry === null || typeof entry !== 'object') continue;
+    const record = entry as Record<string, unknown>;
+    const ruleId = record['ruleId'];
+    const field = record['field'];
+    const outcome = record['outcome'];
+    const reason = record['reason'];
+    if (typeof ruleId !== 'string' || typeof reason !== 'string') continue;
+    if (!RULE_FIELDS.includes(field as JobShowRuleEvaluation['field'])) continue;
+    if (!RULE_OUTCOMES.includes(outcome as JobShowRuleEvaluation['outcome'])) continue;
+    const rawDetails = record['details'];
+    const details =
+      rawDetails !== null && typeof rawDetails === 'object' && !Array.isArray(rawDetails)
+        ? (rawDetails as Readonly<Record<string, unknown>>)
+        : {};
+    out.push({
+      ruleId,
+      field: field as JobShowRuleEvaluation['field'],
+      outcome: outcome as JobShowRuleEvaluation['outcome'],
+      reason,
+      details,
+    });
   }
   return out;
 }

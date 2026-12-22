@@ -200,4 +200,238 @@ describe('JobsShowService', () => {
     expect(linkedinJobUrl('4242')).toBe('https://www.linkedin.com/jobs/view/4242');
     expect(linkedinJobUrl('abc-123')).toBe('https://www.linkedin.com/jobs/view/abc-123');
   });
+
+  async function insertActiveFilterResult(options: {
+    readonly outcome: 'accepted' | 'rejected' | 'error';
+    readonly rulesEvaluated: readonly unknown[];
+    readonly fingerprint: string;
+  }): Promise<void> {
+    await harness.repositories.filterResults.activateResult({
+      jobId: jobInternalId,
+      pipelineRunId: 1,
+      filterConfigVersionId,
+      filterConfigHash: 'filter-content-hash',
+      profileVersionId,
+      profileHash: 'profile-content-hash',
+      filterImplementationVersion: 'filter-impl-1',
+      fingerprint: options.fingerprint,
+      timestamp: FIXTURE_TS,
+      overallOutcome: options.outcome,
+      rulesEvaluated: options.rulesEvaluated,
+      rulesPassed: [],
+      rulesFailed: [],
+      rejectionReasons: null,
+    });
+  }
+
+  async function seedUntouchedJob(): Promise<number> {
+    const run = await seedPipelineRun(harness.repositories, {
+      searches: [{ searchQuery: 'other', locationName: 'Other', geoId: '2' }],
+      profileVersionId,
+      filterConfigVersionId,
+      startTimestamp: FIXTURE_TS,
+    });
+    const job = await seedJob(harness.repositories, {
+      sourceJobId: '9999',
+      runId: run.runId,
+      searchId: run.searchIds[0]!,
+      extractionStatus: 'complete',
+      title: 'Untouched',
+      company: 'Empty Co',
+      location: 'Nowhere',
+    });
+    return job.jobId;
+  }
+
+  it('projects the stored rule evaluations onto currentFilter.rules', async () => {
+    await insertActiveFilterResult({
+      outcome: 'accepted',
+      fingerprint: 'fp-rules',
+      rulesEvaluated: [
+        {
+          ruleId: 'excluded-companies',
+          field: 'company',
+          outcome: 'passed',
+          reason: 'company_not_excluded',
+          details: {},
+        },
+        {
+          ruleId: 'max-seniority',
+          field: 'seniority',
+          outcome: 'abstained',
+          reason: 'seniority_unknown',
+          details: {},
+        },
+      ],
+    });
+
+    const payload = await service.show(`job_${jobInternalId}`);
+
+    expect(payload.currentFilter.rules).toEqual([
+      {
+        ruleId: 'excluded-companies',
+        field: 'company',
+        outcome: 'passed',
+        reason: 'company_not_excluded',
+        details: {},
+      },
+      {
+        ruleId: 'max-seniority',
+        field: 'seniority',
+        outcome: 'abstained',
+        reason: 'seniority_unknown',
+        details: {},
+      },
+    ]);
+  });
+
+  it('projects the rules of an error filter result', async () => {
+    await insertActiveFilterResult({
+      outcome: 'error',
+      fingerprint: 'fp-error',
+      rulesEvaluated: [
+        {
+          ruleId: 'language-rejection',
+          field: 'languages',
+          outcome: 'failed',
+          reason: 'evaluator_internal_error',
+          details: { errorMessage: 'boom' },
+        },
+      ],
+    });
+
+    const payload = await service.show(`job_${jobInternalId}`);
+
+    expect(payload.currentFilter.outcome).toBe('error');
+    expect(payload.currentFilter.rules).toEqual([
+      {
+        ruleId: 'language-rejection',
+        field: 'languages',
+        outcome: 'failed',
+        reason: 'evaluator_internal_error',
+        details: { errorMessage: 'boom' },
+      },
+    ]);
+  });
+
+  it('skips malformed stored rule entries and keeps the valid siblings', async () => {
+    await insertActiveFilterResult({
+      outcome: 'accepted',
+      fingerprint: 'fp-malformed',
+      rulesEvaluated: [
+        'not-an-object',
+        null,
+        { ruleId: 42, field: 'company', outcome: 'passed', reason: 'x', details: {} },
+        { ruleId: 'a', field: 'nope', outcome: 'passed', reason: 'x', details: {} },
+        { ruleId: 'b', field: 'title', outcome: 'maybe', reason: 'x', details: {} },
+        { ruleId: 'c', field: 'title', outcome: 'passed', reason: 7, details: {} },
+        {
+          ruleId: 'd',
+          field: 'title',
+          outcome: 'passed',
+          reason: 'kept',
+          details: 'not-an-object',
+        },
+        { ruleId: 'e', field: 'title', outcome: 'passed', reason: 'kept', details: { a: 1 } },
+      ],
+    });
+
+    const payload = await service.show(`job_${jobInternalId}`);
+
+    expect(payload.currentFilter.rules.map((rule) => rule.ruleId)).toEqual(['d', 'e']);
+    expect(payload.currentFilter.rules[0]?.details).toEqual({});
+    expect(payload.currentFilter.rules[1]?.details).toEqual({ a: 1 });
+  });
+
+  it('carries the filter configuration version id', async () => {
+    const payload = await service.show(`job_${jobInternalId}`);
+
+    expect(payload.currentFilter.configVersionId).toBe(filterConfigVersionId);
+  });
+
+  it('answers no rules and no config version for a job that was never filtered', async () => {
+    const untouched = await seedUntouchedJob();
+
+    const payload = await service.show(`job_${untouched}`);
+
+    expect(payload.currentFilter.outcome).toBeNull();
+    expect(payload.currentFilter.configVersionId).toBeNull();
+    expect(payload.currentFilter.rules).toEqual([]);
+  });
+
+  it('carries the scoring model fields of the active score', async () => {
+    const payload = await service.show(`job_${jobInternalId}`);
+
+    expect(payload.currentScore.model).toBe('gpt-5.6-sol');
+    expect(payload.currentScore.reasoningEffort).toBe('medium');
+    expect(payload.currentScore.promptVersion).toBe('prompt-v1');
+    expect(payload.currentScore.rubricVersion).toBe('rubric-v1');
+    expect(payload.currentScore.success).toBe(true);
+    expect(payload.currentScore.errorCode).toBeNull();
+  });
+
+  it('reports a failed active score with its error code', async () => {
+    await harness.repositories.scoreResults.activateResult({
+      jobId: jobInternalId,
+      pipelineRunId: 1,
+      filterResultId: null,
+      fingerprint: 'score-fp-failed',
+      timestamp: FIXTURE_TS,
+      promptVersion: 'prompt-v1',
+      rubricVersion: 'rubric-v1',
+      model: 'gpt-5.6-sol',
+      reasoningEffort: 'medium',
+      scorerImplementationVersion: 'scorer-impl-1',
+      categoryScores: [],
+      overallScore: 0,
+      success: false,
+      errorCode: 'scoring_provider_error',
+    });
+
+    const payload = await service.show(`job_${jobInternalId}`);
+
+    expect(payload.currentScore.success).toBe(false);
+    expect(payload.currentScore.errorCode).toBe('scoring_provider_error');
+  });
+
+  it('reports no score as unsuccessful with no error code and no model', async () => {
+    const untouched = await seedUntouchedJob();
+
+    const payload = await service.show(`job_${untouched}`);
+
+    expect(payload.currentScore.success).toBe(false);
+    expect(payload.currentScore.errorCode).toBeNull();
+    expect(payload.currentScore.model).toBeNull();
+    expect(payload.currentScore.reasoningEffort).toBeNull();
+    expect(payload.currentScore.promptVersion).toBeNull();
+    expect(payload.currentScore.rubricVersion).toBeNull();
+  });
+
+  it('answers an empty decision for a job with no decision row', async () => {
+    const payload = await service.show(`job_${jobInternalId}`);
+
+    expect(payload.decision).toEqual({
+      status: null,
+      note: null,
+      seenAt: null,
+      updatedAt: null,
+    });
+  });
+
+  it('mirrors the stored triage decision', async () => {
+    await harness.repositories.jobDecisions.upsert(
+      jobInternalId,
+      { status: 'saved', note: 'Call the recruiter', seenAt: FIXTURE_TS },
+      FIXTURE_TS,
+    );
+
+    const payload = await service.show(`job_${jobInternalId}`);
+
+    expect(payload.decision).toEqual({
+      status: 'saved',
+      note: 'Call the recruiter',
+      seenAt: FIXTURE_TS,
+      updatedAt: FIXTURE_TS,
+    });
+  });
 });

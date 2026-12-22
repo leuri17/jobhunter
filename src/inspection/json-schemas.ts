@@ -273,6 +273,31 @@ export type JobListJsonPayload = z.infer<typeof JobListJsonSchema>;
 // `jobs show` payload
 // ---------------------------------------------------------------------------
 
+const JobShowRuleEvaluationSchema = z
+  .object({
+    ruleId: z.string(),
+    field: z.union([
+      z.literal('company'),
+      z.literal('title'),
+      z.literal('description'),
+      z.literal('seniority'),
+      z.literal('languages'),
+    ]),
+    outcome: z.union([z.literal('passed'), z.literal('failed'), z.literal('abstained')]),
+    reason: z.string(),
+    details: z.record(z.string(), z.unknown()),
+  })
+  .strict();
+
+const JobShowDecisionSchema = z
+  .object({
+    status: z.union([z.literal('saved'), z.literal('applied'), z.literal('hidden'), z.null()]),
+    note: z.string().nullable(),
+    seenAt: iso8601.nullable(),
+    updatedAt: iso8601.nullable(),
+  })
+  .strict();
+
 const JobShowCurrentFilterSchema = z
   .object({
     outcome: z.union([z.literal('accepted'), z.literal('rejected'), z.literal('error'), z.null()]),
@@ -280,6 +305,8 @@ const JobShowCurrentFilterSchema = z
     rejectionReasons: z.array(z.string()),
     filteredAt: iso8601.nullable(),
     hasHistory: z.boolean(),
+    configVersionId: z.number().int().nullable(),
+    rules: z.array(JobShowRuleEvaluationSchema),
   })
   .strict();
 
@@ -304,6 +331,12 @@ const JobShowCurrentScoreSchema = z
     recommendationSummary: z.string().nullable(),
     timestamp: iso8601.nullable(),
     hasHistory: z.boolean(),
+    success: z.boolean(),
+    errorCode: z.string().nullable(),
+    model: z.string().nullable(),
+    reasoningEffort: z.string().nullable(),
+    promptVersion: z.string().nullable(),
+    rubricVersion: z.string().nullable(),
   })
   .strict();
 
@@ -346,6 +379,7 @@ export const JobShowJsonSchema = z
     discoveryHistory: z.array(JobShowDiscoveryEntrySchema),
     currentFilter: JobShowCurrentFilterSchema,
     currentScore: JobShowCurrentScoreSchema,
+    decision: JobShowDecisionSchema,
     timestamps: JobShowTimestampsSchema,
   })
   .strict();
