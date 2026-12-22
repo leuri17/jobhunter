@@ -13,6 +13,7 @@ Migrations are named `NNNN_<slug>.sql` (lexicographic ordinals: `0000_open_white
 - **Indexes**: unique constraints on natural keys (`jobs.source_job_id`, `profile_sources.sha256`), composite indexes for hot lookups (`jobs.extraction_status`, `pipeline_runs.status+start_timestamp`, `openai_request_metadata.operation_type+start_timestamp`), and partial unique indexes enforcing singleton-active rows (`filter_configuration_versions` WHERE `active = 1`, `profile_versions` WHERE `status = 'approved' AND active = 1`, `filter_results`/`score_results` WHERE `active = 1`).
 - **0001 — partial-index fix**: drops and recreates the partial uniques on `filter_configuration_versions_active_idx` and `profile_versions_active_approved_idx` using the `((1))` constant expression, the SQLite-accepted form for conditional unique constraints.
 - **0002 — additive column**: `ALTER TABLE profile_sources ADD COLUMN warnings text NOT NULL DEFAULT '[]'`.
+- **0010 — triage decisions**: `CREATE TABLE job_decisions` (`id` autoincrement PK, `job_id` FK → `jobs.id`, nullable `status` / `note` / `seen_at`, `created_at` / `updated_at`) plus `job_decisions_job_id_idx` (UNIQUE) and `job_decisions_status_idx`. One row per job holds the user's own status, note and first-seen time.
 
 ## Flow
 

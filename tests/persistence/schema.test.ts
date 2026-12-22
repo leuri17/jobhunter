@@ -22,6 +22,7 @@ const EXPECTED_TABLES = [
   'score_results',
   'ai_provider_request_metadata',
   'diagnostic_artifacts',
+  'job_decisions',
 ] as const;
 
 function table(name: (typeof EXPECTED_TABLES)[number]): SQLiteTable {

@@ -16,6 +16,9 @@ import type {
   GetJobResponse,
   GetProfileResponse,
   GetRunResponse,
+  BulkJobDecisionsResponse,
+  SetJobDecisionResponse,
+  TriageStatus,
   HealthResponse,
   ImportSourcesResponse,
   ListJobsResponse,
@@ -178,6 +181,14 @@ export const api = {
     return request<ListJobsResponse>('GET', `/api/jobs${qs ? `?${qs}` : ''}`);
   },
   getJob: (id: string) => request<GetJobResponse>('GET', `/api/jobs/${id}`),
+  setJobDecision: (id: string, body: { status?: TriageStatus | null; note?: string | null }) =>
+    request<SetJobDecisionResponse>('PUT', `/api/jobs/${id}/decision`, body),
+  setJobDecisions: (jobIds: readonly number[], status: TriageStatus | null) =>
+    request<BulkJobDecisionsResponse>('PUT', '/api/jobs/decisions', {
+      jobIds: [...jobIds],
+      status,
+    }),
+  markJobSeen: (id: string) => request<SetJobDecisionResponse>('POST', `/api/jobs/${id}/seen`),
   reevaluateJobs: (body: {
     scope: string;
     jobId?: number;

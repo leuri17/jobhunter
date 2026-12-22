@@ -546,6 +546,27 @@ export const diagnosticArtifacts = sqliteTable(
   }),
 );
 
+// 19. job_decisions ---------------------------------------------------------
+// One triage decision per job: the user's own status, note and first-seen time.
+export const jobDecisions = sqliteTable(
+  'job_decisions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    jobId: integer('job_id')
+      .notNull()
+      .references(() => jobs.id),
+    status: text('status', { enum: ['saved', 'applied', 'hidden'] }),
+    note: text('note'),
+    seenAt: text('seen_at'),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (t) => ({
+    jobIdUnique: uniqueIndex('job_decisions_job_id_idx').on(t.jobId),
+    statusIdx: index('job_decisions_status_idx').on(t.status),
+  }),
+);
+
 // Aggregated schema object so downstream repositories can pass a single
 // argument to `drizzle(sqlite, { schema })`.
 export const schema = {
@@ -567,6 +588,7 @@ export const schema = {
   scoreResults,
   aiProviderRequestMetadata,
   diagnosticArtifacts,
+  jobDecisions,
 };
 
 export type Schema = typeof schema;

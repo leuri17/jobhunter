@@ -71,6 +71,13 @@
       "when": 1795016560355,
       "tag": "0009_flimsy_ego",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1797802771022,
+      "tag": "0010_hesitant_colossus",
+      "breakpoints": true
     }
   ]
 }

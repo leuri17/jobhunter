@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { pino, type Logger as PinoLogger } from 'pino';
 import { JobsListService, JobsShowService, type JobListState } from '@jobhunter/core/inspection';
+import { JobDecisionService } from '@jobhunter/core/triage';
 import {
   ReevaluationService,
   type ReevaluationExecuteInput,
@@ -153,6 +154,39 @@ export async function registerJobsRoutes(
       };
       const outcome = await service.execute(input);
       return { schemaVersion: 1 as const, plan: outcome.plan };
+    } finally {
+      handle.close();
+    }
+  });
+
+  app.put<{ Params: { id: string }; Body: unknown }>('/api/jobs/:id/decision', async (req) => {
+    const handle = await openDb();
+    try {
+      const service = new JobDecisionService({ repositories: createRepositories(handle) });
+      return {
+        schemaVersion: 1 as const,
+        decision: await service.setDecision(req.params.id, req.body),
+      };
+    } finally {
+      handle.close();
+    }
+  });
+
+  app.put<{ Body: unknown }>('/api/jobs/decisions', async (req) => {
+    const handle = await openDb();
+    try {
+      const service = new JobDecisionService({ repositories: createRepositories(handle) });
+      return { schemaVersion: 1 as const, ...(await service.bulkSetStatus(req.body)) };
+    } finally {
+      handle.close();
+    }
+  });
+
+  app.post<{ Params: { id: string } }>('/api/jobs/:id/seen', async (req) => {
+    const handle = await openDb();
+    try {
+      const service = new JobDecisionService({ repositories: createRepositories(handle) });
+      return { schemaVersion: 1 as const, decision: await service.markSeen(req.params.id) };
     } finally {
       handle.close();
     }

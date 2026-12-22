@@ -23,6 +23,7 @@
     "./diagnostics": "./diagnostics/index.ts",
     "./reevaluation": "./reevaluation/index.ts",
     "./inspection": "./inspection/index.ts",
+    "./triage": "./triage/index.ts",
     "./init": "./init/index.ts"
   },
   "scripts": {

@@ -5,6 +5,7 @@ import { DiagnosticArtifactRepository } from './diagnostics.js';
 import { FilterConfigurationRepository } from './filter-configurations.js';
 import { FilterResultRepository } from './filter-results.js';
 import { JobRepository } from './jobs.js';
+import { JobDecisionRepository } from './job-decisions.js';
 import { AiProviderRequestMetadataRepository } from './ai-provider-metadata.js';
 import { PipelineRunRepository } from './pipeline-runs.js';
 import { ProfileSourceRepository } from './profile-sources.js';
@@ -18,6 +19,7 @@ export class Repositories {
   readonly filterConfigurations: FilterConfigurationRepository;
   readonly pipelineRuns: PipelineRunRepository;
   readonly jobs: JobRepository;
+  readonly jobDecisions: JobDecisionRepository;
   readonly filterResults: FilterResultRepository;
   readonly scoreResults: ScoreResultRepository;
   readonly aiProviderMetadata: AiProviderRequestMetadataRepository;
@@ -39,6 +41,7 @@ export class Repositories {
     this.filterConfigurations = new FilterConfigurationRepository(ctx);
     this.pipelineRuns = new PipelineRunRepository(ctx);
     this.jobs = new JobRepository(ctx);
+    this.jobDecisions = new JobDecisionRepository(ctx);
     this.filterResults = new FilterResultRepository(ctx);
     this.scoreResults = new ScoreResultRepository(ctx);
     this.aiProviderMetadata = new AiProviderRequestMetadataRepository(ctx);
@@ -74,6 +77,7 @@ export {
   FilterConfigurationRepository,
   FilterResultRepository,
   JobRepository,
+  JobDecisionRepository,
   AiProviderRequestMetadataRepository,
   PipelineRunRepository,
   ProfileSourceRepository,
@@ -81,3 +85,4 @@ export {
   ScoreResultRepository,
 };
 export type { RepositoryContext, DrizzleDB } from './types.js';
+export type { TriageStatus } from './job-decisions.js';

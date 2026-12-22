@@ -6,7 +6,7 @@ Concrete SQLite repository implementations for every domain entity in the
 job-search pipeline: profile sources + versioned profiles, filter configurations,
 pipeline runs + search executions, jobs + discovery events/errors + extraction
 attempts, filter results, score results, OpenAI request metadata, diagnostic
-artifacts, and application-level metadata key/value rows. One file per
+artifacts, application-level metadata key/value rows, and job triage decisions. One file per
 entity, plus a shared codec layer and a `Repositories` facade that composes
 them.
 
@@ -16,7 +16,8 @@ them.
   `ProfileVersionRepository`, `PipelineRunRepository`, `FilterResultRepository`,
   `ScoreResultRepository`, `FilterConfigurationRepository`,
   `ProfileSourceRepository`, `OpenAIRequestMetadataRepository`,
-  `DiagnosticArtifactRepository`, `ApplicationMetadataRepository`) constructed
+  `DiagnosticArtifactRepository`, `ApplicationMetadataRepository`,
+  `JobDecisionRepository`) constructed
   against a `RepositoryContext { db: DrizzleDB }` where
   `DrizzleDB = BetterSQLite3Database<Schema>`.
 - **Drizzle ORM over better-sqlite3**: typed queries built from the schema in
@@ -25,7 +26,7 @@ them.
   `searchExecutions`, `profileVersions`, `profileRevisions`, `profileConflicts`,
   `profileWarnings`, `derivedOverrides`, `profileSources`,
   `filterConfigurationVersions`, `openaiRequestMetadata`, `diagnosticArtifacts`,
-  `applicationMetadata`). Helpers `eq / and / or / gte / inArray / like /
+  `applicationMetadata`, `jobDecisions`). Helpers `eq / and / or / gte / inArray / like /
 asc / desc` from `drizzle-orm`.
 - **Codec layer (`codecs.ts`)**: `jsonColumn<T>(zodSchema)` produces a
   `JsonColumnCodec<T>` with `encode / decode / decodeRequired`. Decoded JSON is
@@ -38,7 +39,7 @@ asc / desc` from `drizzle-orm`.
   `ProfileVersionRepository`), `DuplicateSha256Error` (translates the SQLite
   `UNIQUE constraint failed` from `profileSources.sha256`), `DatabaseError`
   (codec failures).
-- **Facade (`index.ts`)**: `Repositories` composes all 10 repositories and
+- **Facade (`index.ts`)**: `Repositories` composes all 11 repositories and
   exposes the underlying `db` handle plus `transact(fn)` which opens a sync
   better-sqlite3 savepoint and re-binds every sub-repository to the
   transaction's `tx` handle. `createRepositories(connection)` is the DI entry
@@ -86,6 +87,11 @@ asc / desc` from `drizzle-orm`.
 8. Sync `db.transaction` callbacks are mandatory because better-sqlite3
    rejects Promise returns; async sub-repository methods are awaited _after_
    the surrounding transaction returns.
+9. **Triage decisions** (`JobDecisionRepository`): `upsert` and `markSeen`
+   read the existing row and write inside one transaction; `seenAt` is
+   first-seen and is only written while it is `NULL`; `bulkSetStatus` writes
+   every supplied id in a single transaction and returns how many ids it
+   processed.
 
 ## Integration
 
@@ -111,6 +117,9 @@ review-service,rejection-service,identifier-resolution}.ts` — full profile
 findWithDetails`.
 - `src/init/init-service.ts` — uses `applicationMetadata` for the
   `initialized_at` marker.
+- `src/triage/service.ts` — uses `jobDecisions` for the user's triage
+  decisions and `jobs` (`findById`, `findBySourceJobId`, `findByIds`) to
+  confirm the job exists before writing.
 - Re-exported from `src/persistence/index.ts` and instantiated by
   `createRepositories(connection)`; raw repository classes are also exported
   for tests that prefer direct instantiation.
