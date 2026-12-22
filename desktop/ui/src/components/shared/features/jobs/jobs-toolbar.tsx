@@ -1,4 +1,5 @@
 import { XIcon } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import type { RefObject } from 'react';
 
 import { Badge } from '@/components/ui/badge';
@@ -23,11 +24,11 @@ import {
   type JobSort,
   type JobState,
   type JobTriageFilter,
-  type JobsSearch,
+  type ResolvedJobsSearch,
 } from './jobs-search-schema';
 
 interface JobsToolbarProps {
-  readonly search: JobsSearch;
+  readonly search: ResolvedJobsSearch;
   /** The keyboard shortcut `/` focuses this field. */
   readonly searchInputRef?: RefObject<HTMLInputElement | null>;
   readonly onState: (state: JobState) => void;
@@ -52,6 +53,27 @@ export function JobsToolbar({
 }: JobsToolbarProps) {
   const states = isProblemState(search.state) ? JOB_PROBLEM_STATES : JOB_LIST_STATES;
 
+  // The search field keeps the raw text while the URL keeps the trimmed
+  // value: a controlled field fed by the parsed URL would drop the space
+  // the user just typed and move the caret.
+  const [draft, setDraft] = useState(search.q ?? '');
+  const lastWritten = useRef<string | undefined>(undefined);
+
+  useEffect(() => {
+    // Adopt a value that came from the URL (a shared link, the back button,
+    // "Clear filters") — never overwrite what the user is typing.
+    if (search.q === lastWritten.current) return;
+    setDraft(search.q ?? '');
+    lastWritten.current = search.q;
+  }, [search.q]);
+
+  const handleQuery = (value: string) => {
+    setDraft(value);
+    const trimmed = value.trim();
+    lastWritten.current = trimmed.length === 0 ? undefined : trimmed;
+    onQuery(trimmed);
+  };
+
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Job state">
@@ -74,11 +96,11 @@ export function JobsToolbar({
           ref={searchInputRef}
           name="job-search"
           autoComplete="off"
-          value={search.q ?? ''}
+          value={draft}
           placeholder="Search title, company, location…"
           aria-label="Search jobs"
           className="max-w-xs"
-          onChange={(event) => onQuery(event.target.value)}
+          onChange={(event) => handleQuery(event.target.value)}
         />
 
         <Select
