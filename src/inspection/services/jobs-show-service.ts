@@ -150,7 +150,7 @@ export class JobsShowService {
  * Project a persisted JSON column typed `readonly unknown[] | null`
  * into a `readonly string[]`. Non-string values are stringified.
  */
-function rejectionReasonsAsStrings(value: readonly unknown[]): readonly string[] {
+export function rejectionReasonsAsStrings(value: readonly unknown[]): readonly string[] {
   const out: string[] = [];
   for (const v of value) {
     if (typeof v === 'string') out.push(v);

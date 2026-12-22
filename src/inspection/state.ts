@@ -318,6 +318,47 @@ export interface JobShowPayload {
 }
 
 /**
+ * One row of the job-history payload's `filterResults` array.
+ * Newest first; `active` flags the row the current verdict comes from.
+ */
+export interface JobHistoryFilterResult {
+  readonly id: number;
+  readonly timestamp: string;
+  readonly outcome: 'accepted' | 'rejected' | 'error';
+  readonly configVersionId: number;
+  readonly active: boolean;
+  readonly rejectionReasons: readonly string[];
+}
+
+/** Token usage recorded for one scoring request. */
+export interface JobHistoryTokenUsage {
+  readonly promptTokens: number;
+  readonly completionTokens: number;
+}
+
+/** One row of the job-history payload's `scoreResults` array. */
+export interface JobHistoryScoreResult {
+  readonly id: number;
+  readonly timestamp: string;
+  readonly overallScore: number;
+  readonly success: boolean;
+  readonly errorCode: string | null;
+  readonly active: boolean;
+  readonly model: string;
+  readonly reasoningEffort: string;
+  readonly usage: JobHistoryTokenUsage | null;
+}
+
+/**
+ * Full history for `jobs show <job-id> --history`: every filter result and
+ * every score result the job has ever had, newest first.
+ */
+export interface JobHistoryPayload {
+  readonly filterResults: readonly JobHistoryFilterResult[];
+  readonly scoreResults: readonly JobHistoryScoreResult[];
+}
+
+/**
  * One row in the `runs list` table. The `errorSummary`
  * is the first search error code + count, or `'none'` when the run
  * had no errors.
