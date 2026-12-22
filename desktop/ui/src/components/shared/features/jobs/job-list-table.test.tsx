@@ -192,8 +192,31 @@ describe('JobListTable', () => {
     ]);
 
     expect(screen.getByRole('button', { name: 'Partial Engineer' })).toBeDefined();
+    expect(screen.getByText('3 days ago')).toBeDefined();
     expect(screen.getByText('LinkedIn id: src-9')).toBeDefined();
     expect(screen.getByText('Error: partial_extraction')).toBeDefined();
+  });
+
+  it('shows the company and the age of a problem row that has one', () => {
+    renderTable([
+      {
+        kind: 'problem',
+        id: 'job_10',
+        internalId: 10,
+        title: 'Platform Engineer',
+        company: 'Hooli',
+        firstDiscoveredAt: '2026-12-19T12:00:00.000Z',
+        age: '3 days ago',
+        decision: NO_DECISION,
+        score: null,
+        displayScore: null,
+        extraction: 'complete',
+        diagnostics: [{ label: 'Error', value: 'filter_error' }],
+      },
+    ]);
+
+    expect(screen.getByText('Hooli · 3 days ago')).toBeDefined();
+    expect(screen.getByText('Error: filter_error')).toBeDefined();
   });
 
   it('opens a job from its title', () => {

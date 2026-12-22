@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { JOB_LIST_STATES, type JobListRow, type JobListState } from '@jobhunter/core/inspection';
-import { toJobRowViewModel } from './job-row-view-model';
+import { rowTitle, toJobRowViewModel } from './job-row-view-model';
 
 const NOW = Date.parse('2026-12-22T12:00:00.000Z');
 const DISCOVERED = '2026-12-19T12:00:00.000Z';
@@ -250,6 +250,12 @@ describe('toJobRowViewModel', () => {
         { label: 'Last attempt', value: 'yesterday' },
       ],
     });
+  });
+
+  it('names a partial row whose stored title is the placeholder', () => {
+    const partial = JOB_ROWS.partial as Extract<JobListRow, { state: 'partial' }>;
+    const model = toJobRowViewModel({ ...partial, availableTitle: '—' }, NOW);
+    expect(rowTitle(model)).toBe('Untitled job');
   });
 
   it('keeps the company and location of a job row, and omits nothing for a missing one', () => {

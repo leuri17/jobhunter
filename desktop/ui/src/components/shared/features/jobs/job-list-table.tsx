@@ -140,7 +140,12 @@ function JobRow({
             {row.rejectionReasons.length > 0 && <RejectionReasons reasons={row.rejectionReasons} />}
           </>
         ) : (
-          <Diagnostics diagnostics={row.diagnostics} />
+          <>
+            <p className="text-xs break-words text-muted-foreground">
+              {[row.company, row.age].filter((part) => part !== null && part !== '').join(' · ')}
+            </p>
+            <Diagnostics diagnostics={row.diagnostics} />
+          </>
         )}
       </TableCell>
       <TableCell className="w-[180px] py-2.5">

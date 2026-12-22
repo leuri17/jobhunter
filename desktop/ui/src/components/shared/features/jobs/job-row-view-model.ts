@@ -42,10 +42,14 @@ export type JobRowViewModel =
 
 type JobShapedRow = Exclude<JobListRow, { state: 'failed' }>;
 
+/** The stored placeholder for a missing title; the terminal table prints it. */
+const UNTITLED_PLACEHOLDER = '—';
+
 /** The label a row shows for itself — an untitled job still needs a name. */
 export function rowTitle(row: JobRowViewModel): string {
   if (row.kind === 'excluded') return 'Discovery error';
-  return row.title.trim() === '' ? 'Untitled job' : row.title;
+  const title = row.title.trim();
+  return title === '' || title === UNTITLED_PLACEHOLDER ? 'Untitled job' : row.title;
 }
 
 const FAILED_EXCLUSION =

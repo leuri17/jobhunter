@@ -27,12 +27,17 @@ beforeEach(() => {
 
 afterEach(cleanup);
 
-function renderEmpty(search: Partial<JobsSearch>, allTotal: number | null) {
+function renderEmpty(
+  search: Partial<JobsSearch>,
+  allTotal: number | null,
+  hiddenTotal: number | null = 0,
+) {
   const onClearFilters = vi.fn();
   render(
     <JobsEmptyState
       search={{ state: 'accepted', sort: 'newest', page: 1, ...search }}
       allTotal={allTotal}
+      hiddenTotal={hiddenTotal}
       onClearFilters={onClearFilters}
     />,
   );
@@ -50,6 +55,13 @@ describe('JobsEmptyState', () => {
     renderEmpty({}, 0);
     expect(screen.getByText('No jobs yet')).toBeDefined();
     expect(linkProps.some((link) => link.to === '/pipeline')).toBe(true);
+  });
+
+  it('says every job is hidden when the library holds only hidden jobs', () => {
+    renderEmpty({}, 0, 3);
+    expect(screen.getByText('Nothing left in this view')).toBeDefined();
+    expect(screen.queryByText('No jobs yet')).toBeNull();
+    expect(linkProps.some((link) => link.search !== undefined)).toBe(true);
   });
 
   it('says nothing was accepted when jobs exist', () => {

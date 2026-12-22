@@ -1,6 +1,15 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { Toaster, toast } from '@/components/ui/toast';
 import { useJobListKeyboard } from './use-job-list-keyboard';
 
 // The hook listens on `window`, so every mounted instance must be unmounted
@@ -158,6 +167,21 @@ describe('useJobListKeyboard', () => {
     press('j');
 
     expect(focusRow).not.toHaveBeenCalled();
+  });
+
+  it('keeps working while a success toast is on screen', async () => {
+    const { result, focusRow } = setup();
+    render(<Toaster />);
+
+    act(() => {
+      toast.add({ type: 'success', title: 'Job marked as saved.' });
+    });
+    await waitFor(() => expect(document.querySelector('[data-slot="toast"]')).not.toBeNull());
+
+    press('j');
+
+    expect(result.current.focusedIndex).toBe(0);
+    expect(focusRow).toHaveBeenCalledWith(0);
   });
 
   it('lets a focused row button handle Enter itself', () => {

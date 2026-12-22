@@ -747,6 +747,12 @@ describe('GET /api/jobs list parameters (#365)', () => {
     expect(res.json().error.code).toBe('jobs_list_invalid_offset');
   });
 
+  it('answers 400 for an unknown state', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs?state=bogus' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('jobs_list_invalid_state');
+  });
+
   it('returns only the hidden jobs for triage=hidden', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/jobs?state=all&triage=hidden' });
     expect(res.statusCode).toBe(200);

@@ -18,9 +18,11 @@ export interface JobListKeyboard {
 }
 
 const FIELD_TAGS = new Set(['INPUT', 'TEXTAREA', 'SELECT']);
-const STAND_DOWN_SELECTOR =
-  '[role="dialog"], [role="alertdialog"], [role="listbox"], [role="menu"], [role="combobox"], [data-slot="select-content"]';
-const OPEN_OVERLAY_SELECTOR = '[role="dialog"], [role="alertdialog"], [data-slot="select-content"]';
+// A toast root is a `role="dialog"` too, and every triage write raises one —
+// excluding it keeps the shortcuts alive while the toast is on screen.
+const NOT_A_TOAST = ':not([data-slot="toast"])';
+const STAND_DOWN_SELECTOR = `[role="dialog"]${NOT_A_TOAST}, [role="alertdialog"]${NOT_A_TOAST}, [role="listbox"], [role="menu"], [role="combobox"], [data-slot="select-content"]`;
+const OPEN_OVERLAY_SELECTOR = `[role="dialog"]${NOT_A_TOAST}, [role="alertdialog"]${NOT_A_TOAST}, [data-slot="select-content"]`;
 const INTERACTIVE_SELECTOR =
   'a[href], button, input, textarea, select, [role="button"], [role="link"], [role="checkbox"]';
 

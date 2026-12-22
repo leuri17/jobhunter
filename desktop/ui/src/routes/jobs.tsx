@@ -181,7 +181,17 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
     queryFn: () => api.listJobs({ state: 'all', limit: 1 }),
     enabled: empty && (search.state !== 'all' || hasFilters),
   });
-  const allTotal = search.state === 'all' && !hasFilters ? total : (probe.data?.total ?? null);
+  const visibleTotal = search.state === 'all' && !hasFilters ? total : (probe.data?.total ?? null);
+
+  // A library that only holds hidden jobs looks empty in every default view;
+  // one more cheap probe keeps the empty state from claiming the library is empty.
+  const hiddenProbe = useQuery({
+    queryKey: ['jobs', 'probe', 'hidden'],
+    queryFn: () => api.listJobs({ state: 'all', limit: 1, triage: 'hidden' }),
+    enabled: empty && visibleTotal === 0 && search.triage !== 'hidden',
+  });
+  const hiddenTotal = hiddenProbe.data?.total ?? null;
+  const probesFailed = probe.isError || hiddenProbe.isError;
 
   useEffect(() => {
     if (list.data === undefined) return;
@@ -321,7 +331,14 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
 
   let content: ReactNode;
   if (search.state === 'failed') {
-    content = <JobsEmptyState search={search} allTotal={null} onClearFilters={clearFilters} />;
+    content = (
+      <JobsEmptyState
+        search={search}
+        allTotal={null}
+        hiddenTotal={null}
+        onClearFilters={clearFilters}
+      />
+    );
   } else if (list.isPending) {
     content = <ListSkeleton rows={8} />;
   } else if (list.isError) {
@@ -333,12 +350,20 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
       />
     );
   } else if (empty) {
-    content =
-      allTotal === null ? (
-        <ListSkeleton rows={3} />
-      ) : (
-        <JobsEmptyState search={search} allTotal={allTotal} onClearFilters={clearFilters} />
-      );
+    const waitingForProbes =
+      !probesFailed &&
+      (visibleTotal === null ||
+        (visibleTotal === 0 && hiddenTotal === null && search.triage !== 'hidden'));
+    content = waitingForProbes ? (
+      <ListSkeleton rows={3} />
+    ) : (
+      <JobsEmptyState
+        search={search}
+        allTotal={probesFailed ? null : visibleTotal}
+        hiddenTotal={probesFailed ? null : hiddenTotal}
+        onClearFilters={clearFilters}
+      />
+    );
   } else {
     content = (
       <>

@@ -7,6 +7,15 @@ import type { JobsSearch } from './jobs-search-schema';
 
 afterEach(cleanup);
 
+/** Opens a Base UI select and picks one option — it selects on pointerup. */
+function choose(control: string, option: string): void {
+  fireEvent.click(screen.getByRole('combobox', { name: control }));
+  const item = screen.getByRole('option', { name: option });
+  fireEvent.pointerDown(item);
+  fireEvent.pointerUp(item);
+  fireEvent.click(item);
+}
+
 function renderToolbar(search: Partial<JobsSearch> = {}) {
   const onNavigate = vi.fn();
   const searchInputRef: RefObject<HTMLInputElement | null> = { current: null };
@@ -122,5 +131,21 @@ describe('JobsToolbar', () => {
     renderToolbar({ triage: 'saved', sort: 'company' });
     expect(screen.getByRole('combobox', { name: 'Triage filter' })).toBeDefined();
     expect(screen.getByRole('combobox', { name: 'Sort' })).toBeDefined();
+  });
+
+  it('writes the triage filter to the URL', () => {
+    const { onNavigate } = renderToolbar();
+
+    choose('Triage filter', 'Saved');
+
+    expect(onNavigate).toHaveBeenCalledWith({ triage: 'saved', page: 1 });
+  });
+
+  it('writes the sort to the URL', () => {
+    const { onNavigate } = renderToolbar();
+
+    choose('Sort', 'Company');
+
+    expect(onNavigate).toHaveBeenCalledWith({ sort: 'company', page: 1 });
   });
 });

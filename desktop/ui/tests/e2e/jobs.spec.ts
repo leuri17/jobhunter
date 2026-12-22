@@ -58,3 +58,26 @@ test('a keyboard decision reaches the sidecar and shows on the row', async ({ pa
   await expect(page.getByText('Saved').first()).toBeVisible();
   await expect(page).toHaveURL(/\/jobs$/);
 });
+
+test('hidden jobs stay out of the default views and show under triage=hidden', async ({ page }) => {
+  await page.goto('/jobs');
+  await expect(page.getByText('Hidden Staff Engineer')).toBeHidden();
+
+  await page.goto('/jobs?triage=hidden');
+  await expect(page.getByText('Hidden Staff Engineer')).toBeVisible();
+});
+
+test('the bulk bar writes one status for the selection and clears it', async ({ page }) => {
+  const bulk = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PUT' && response.url().endsWith('/api/jobs/decisions'),
+  );
+  await page.goto('/jobs');
+  await expect(page.getByText('Principal SRE')).toBeVisible();
+
+  await page.getByRole('checkbox', { name: 'Select Principal SRE' }).click();
+  await page.getByRole('button', { name: 'Saved' }).click();
+  await bulk;
+
+  await expect(page.getByText('1 job selected')).toBeHidden();
+});

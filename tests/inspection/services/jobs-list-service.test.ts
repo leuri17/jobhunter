@@ -365,6 +365,12 @@ describe('JobsListService', () => {
     });
   });
 
+  it('rejects an unknown state', async () => {
+    await expect(service.list({ state: 'bogus' as never })).rejects.toMatchObject({
+      code: 'jobs_list_invalid_state',
+    });
+  });
+
   it('rejects an unknown sort', async () => {
     await expect(service.list({ state: 'scored', sort: 'bogus' as never })).rejects.toMatchObject({
       code: 'jobs_list_invalid_sort',

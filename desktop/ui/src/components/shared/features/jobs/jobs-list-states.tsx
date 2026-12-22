@@ -10,6 +10,8 @@ export interface JobsEmptyStateProps {
   readonly search: JobsSearch;
   /** Total of the unfiltered `all` view; `null` while it is still loading. */
   readonly allTotal: number | null;
+  /** Total of the hidden jobs; `null` while it is still loading or not probed. */
+  readonly hiddenTotal: number | null;
   readonly onClearFilters: () => void;
 }
 
@@ -29,7 +31,12 @@ function stateLink(state: JobsSearch['state'], label: string): ReactNode {
  * The empty state of the list. The copy depends on why the list is empty: no
  * jobs at all, nothing in this view, or nothing matching the active filters.
  */
-export function JobsEmptyState({ search, allTotal, onClearFilters }: JobsEmptyStateProps) {
+export function JobsEmptyState({
+  search,
+  allTotal,
+  hiddenTotal,
+  onClearFilters,
+}: JobsEmptyStateProps) {
   if (search.state === 'failed') {
     return (
       <EmptyState
@@ -45,6 +52,27 @@ export function JobsEmptyState({ search, allTotal, onClearFilters }: JobsEmptySt
   }
 
   if (allTotal === 0) {
+    // A library that only holds hidden jobs is not an empty library.
+    if (hiddenTotal !== null && hiddenTotal > 0) {
+      return (
+        <EmptyState
+          title="Nothing left in this view"
+          description="Every job in your library is hidden."
+          actions={
+            <Link
+              to="/jobs"
+              search={buildJobsSearch({ state: 'all', sort: 'newest', page: 1, triage: 'hidden' })}
+              className={linkClass}
+            >
+              Show hidden jobs
+            </Link>
+          }
+        />
+      );
+    }
+    // `triage=hidden` with nothing visible and nothing hidden is an empty library;
+    // otherwise the hidden total is still loading.
+    if (hiddenTotal !== 0 && search.triage !== 'hidden') return null;
     return (
       <EmptyState
         title="No jobs yet"

@@ -292,6 +292,49 @@ describe('JobsPage', () => {
     );
   });
 
+  it('keeps a single-row decision failure in a dialog with a retry', async () => {
+    vi.mocked(api.setJobDecision).mockRejectedValue(new ApiError(500, 'internal_error', 'boom'));
+    renderPage();
+    await screen.findByText('Senior Frontend Engineer');
+
+    fireEvent.keyDown(document.body, { key: 'j' });
+    fireEvent.keyDown(document.body, { key: 's' });
+
+    expect(await screen.findByTestId('api-error-dialog')).toBeDefined();
+    expect(api.setJobDecision).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('api-error-dialog-action'));
+    await waitFor(() => expect(api.setJobDecision).toHaveBeenCalledTimes(2));
+  });
+
+  it('does not call the library empty when every job is hidden', async () => {
+    vi.mocked(api.listJobs).mockImplementation((params) => {
+      if (params.state === 'all' && params.triage === 'hidden') {
+        return Promise.resolve(listResponse([], { state: 'all', total: 3 }));
+      }
+      if (params.state === 'all') {
+        return Promise.resolve(listResponse([], { state: 'all', total: 0 }));
+      }
+      return Promise.resolve(listResponse([], { total: 0 }));
+    });
+    renderPage();
+
+    expect(await screen.findByText('Nothing left in this view')).toBeDefined();
+    expect(screen.queryByText('No jobs yet')).toBeNull();
+  });
+
+  it('falls back to the view copy when the library probe fails', async () => {
+    vi.mocked(api.listJobs).mockImplementation((params) =>
+      params.state === 'all'
+        ? Promise.reject(new ApiError(500, 'internal_error', 'boom'))
+        : Promise.resolve(listResponse([], { total: 0 })),
+    );
+    renderPage();
+
+    expect(await screen.findByText('No accepted jobs')).toBeDefined();
+    expect(screen.queryAllByTestId('list-skeleton-row')).toHaveLength(0);
+  });
+
   it('keeps the selection and offers a retry when a bulk write fails', async () => {
     vi.mocked(api.setJobDecisions).mockRejectedValue(new ApiError(500, 'internal_error', 'boom'));
     renderPage();

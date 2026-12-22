@@ -322,6 +322,17 @@ function seedJobs(): readonly JobRecord[] {
       decision: { ...unseen },
     },
     {
+      state: 'accepted',
+      id: 'job_seed_hidden_a',
+      internalId: 9,
+      sourceJobId: 'li_009',
+      title: 'Hidden Staff Engineer',
+      company: 'Hooli',
+      location: 'Remote',
+      firstDiscoveredAt: '2026-01-09T00:00:00.000Z',
+      decision: { status: 'hidden', seen: true, hasNote: false },
+    },
+    {
       state: 'partial',
       id: 'job_seed_partial_a',
       internalId: 8,

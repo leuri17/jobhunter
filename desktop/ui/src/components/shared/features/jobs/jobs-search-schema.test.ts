@@ -38,6 +38,7 @@ describe('JobsSearchSchema', () => {
 
   it('trims the query and drops one longer than 120 characters', () => {
     expect(JobsSearchSchema.parse({ q: '  senior  ' }).q).toBe('senior');
+    expect(JobsSearchSchema.parse({ q: '   ' }).q).toBeUndefined();
     expect(JobsSearchSchema.parse({ q: 'x'.repeat(120) }).q).toHaveLength(120);
     expect(JobsSearchSchema.parse({ q: 'x'.repeat(121) }).q).toBeUndefined();
   });
@@ -54,6 +55,7 @@ describe('JobsSearchSchema', () => {
     }
     expect(JobsSearchSchema.parse({ run: 'run_12' }).run).toBe('run_12');
     expect(JobsSearchSchema.parse({ minScore: '70' }).minScore).toBe(70);
+    expect(JobsSearchSchema.parse({ minScore: '70.5' }).minScore).toBe(70.5);
   });
 
   it('drops unknown keys', () => {

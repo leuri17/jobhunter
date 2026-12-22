@@ -17,6 +17,7 @@
 import { InspectionValidationError } from '../errors.js';
 import {
   JOB_LIST_SORTS,
+  JOB_LIST_STATES,
   JOB_LIST_TRIAGE_FILTERS,
   type JobListDecision,
   type JobListResult,
@@ -211,11 +212,23 @@ export class JobsListService {
 /**
  * Pure: validate the raw input into the documented envelope.
  * Throws `InspectionValidationError` on every documented failure surface
- * (`jobs_list_invalid_limit`, `jobs_list_invalid_offset`,
- * `jobs_list_invalid_min_score`, `jobs_list_invalid_sort`,
- * `jobs_list_invalid_query`, `jobs_list_invalid_triage`).
+ * (`jobs_list_invalid_state`, `jobs_list_invalid_limit`,
+ * `jobs_list_invalid_offset`, `jobs_list_invalid_min_score`,
+ * `jobs_list_invalid_sort`, `jobs_list_invalid_query`,
+ * `jobs_list_invalid_triage`).
  */
 function validateInput(input: JobsListInput): ValidatedListInput {
+  // `state` — one of the documented states. Without this an unknown state
+  // reaches the repository, which returns every job, and the mapper then
+  // throws on a variant it cannot map.
+  if (!JOB_LIST_STATES.includes(input.state)) {
+    throw new InspectionValidationError(
+      'jobs_list_invalid_state',
+      `state must be one of ${JOB_LIST_STATES.join(', ')} (received ${String(input.state)}).`,
+      { state: input.state },
+    );
+  }
+
   // `limit` — positive integer, default 50.
   let limit = DEFAULT_LIMIT;
   if (input.limit !== undefined) {
@@ -499,7 +512,7 @@ function jobRowToAllRow(row: JobListPageRow, ctx: PageContext): JobListRowAll {
     extraction: row.extractionStatus,
     filter: activeFilter === null ? '—' : activeFilter.overallOutcome,
     rejectionReasons: activeFilter?.rejectionReasons ?? [],
-    scoreStatus: activeScore === null ? '—' : activeScore.success ? 'complete' : 'failed',
+    scoreStatus: activeScore === null ? '—' : 'complete',
     ...scoreOf(row),
     decision: decisionOf(row),
     title: row.title ?? '',

@@ -50,7 +50,13 @@ const DEFAULT_PAGE = 1;
  */
 export const JobsSearchSchema = z.object({
   state: z.enum(JOB_STATES).catch(DEFAULT_STATE),
-  q: z.string().trim().max(120).optional().catch(undefined),
+  q: z
+    .string()
+    .trim()
+    .max(120)
+    .transform((value) => (value.length === 0 ? undefined : value))
+    .optional()
+    .catch(undefined),
   sort: z.enum(JOB_SORTS).catch(DEFAULT_SORT),
   page: z.coerce.number().int().min(1).catch(DEFAULT_PAGE),
   run: z
@@ -59,7 +65,7 @@ export const JobsSearchSchema = z.object({
     .optional()
     .catch(undefined),
   triage: z.enum(JOB_TRIAGE_FILTERS).optional().catch(undefined),
-  minScore: z.coerce.number().int().min(0).max(100).optional().catch(undefined),
+  minScore: z.coerce.number().min(0).max(100).optional().catch(undefined),
 });
 
 export type JobsSearch = z.infer<typeof JobsSearchSchema>;
