@@ -6,9 +6,11 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { JobListRow } from '@/lib/types';
 import type { GetJobResponse, ListJobsResponse, SetJobDecisionResponse } from '@/lib/types';
 import type { JobsSearch } from '@/components/shared/features/jobs/jobs-search-schema';
+import { jobsListSession } from '@/components/shared/features/jobs/jobs-list-session';
 
-const { linkProps } = vi.hoisted(() => ({
-  linkProps: [] as { to: string | undefined; search: unknown }[],
+const { linkProps, navigateMock } = vi.hoisted(() => ({
+  linkProps: [] as { to: string | undefined; params: unknown; search: unknown }[],
+  navigateMock: vi.fn(),
 }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
@@ -16,9 +18,25 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   return {
     ...actual,
     createFileRoute: () => (options: unknown) => options,
-    Link: ({ to, search, children }: { to?: string; search?: unknown; children?: ReactNode }) => {
-      linkProps.push({ to, search });
-      return <a href={to ?? '#'}>{children}</a>;
+    useNavigate: () => navigateMock,
+    Link: ({
+      to,
+      params,
+      search,
+      children,
+      ...rest
+    }: {
+      to?: string;
+      params?: unknown;
+      search?: unknown;
+      children?: ReactNode;
+    } & Record<string, unknown>) => {
+      linkProps.push({ to, params, search });
+      return (
+        <a href={typeof to === 'string' ? to : '#'} {...rest}>
+          {children}
+        </a>
+      );
     },
   };
 });
@@ -91,6 +109,8 @@ let allTotal = 2;
 beforeEach(() => {
   vi.clearAllMocks();
   linkProps.length = 0;
+  jobsListSession.returnFocusJobId = null;
+  jobsListSession.scrollTopBySearch.clear();
   allTotal = 2;
   vi.mocked(api.listJobs).mockImplementation((params) => {
     if (params.state === 'all') {
@@ -256,23 +276,107 @@ describe('JobsPage', () => {
     await waitFor(() => expect(api.listJobs).toHaveBeenCalledTimes(2));
   });
 
-  it('opens the interim detail drawer from a row title', async () => {
-    renderPage();
-    fireEvent.click(await screen.findByRole('button', { name: 'Senior Frontend Engineer' }));
-    await waitFor(() => expect(api.getJob).toHaveBeenCalledWith('job_1'));
+  it('links a row title to the detail route with the current search', async () => {
+    renderPage({ state: 'rejected', page: 2 });
+    await screen.findByText('Senior Frontend Engineer');
+
+    expect(linkProps.find((link) => link.to === '/jobs/$jobId')).toEqual({
+      to: '/jobs/$jobId',
+      params: { jobId: 'job_1' },
+      search: { state: 'rejected', page: 2 },
+    });
   });
 
-  it('marks the job seen and invalidates the list silently when a job is opened', async () => {
-    const { queryClient } = renderPage();
-    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+  it('no longer opens the interim drawer or marks a job seen from the list', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('link', { name: 'Senior Frontend Engineer' }));
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Senior Frontend Engineer' }));
+    expect(api.getJob).not.toHaveBeenCalled();
+    expect(api.markJobSeen).not.toHaveBeenCalled();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
 
-    await waitFor(() => expect(api.markJobSeen).toHaveBeenCalledWith('job_1'));
-    await waitFor(() =>
-      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['jobs'], refetchType: 'none' }),
-    );
-    expect(screen.queryByTestId('api-error-dialog')).toBeNull();
+  it('navigates to the detail route from the keyboard and remembers the row', async () => {
+    renderPage();
+    await screen.findByText('Senior Frontend Engineer');
+
+    fireEvent.keyDown(document.body, { key: 'j' });
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+
+    expect(navigateMock).toHaveBeenCalledWith({
+      to: '/jobs/$jobId',
+      params: { jobId: 'job_1' },
+      search: {},
+    });
+    expect(jobsListSession.returnFocusJobId).toBe('job_1');
+  });
+
+  it('lets a focused row link handle Enter itself', async () => {
+    renderPage();
+    const link = await screen.findByRole('link', { name: 'Senior Frontend Engineer' });
+
+    fireEvent.keyDown(link, { key: 'Enter' });
+
+    expect(navigateMock).not.toHaveBeenCalled();
+  });
+
+  describe('focus on arrival', () => {
+    it('focuses the h1 when the user arrived from somewhere else', async () => {
+      renderPage();
+      await screen.findByText('Senior Frontend Engineer');
+
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Jobs' })),
+      );
+      expect(screen.getByRole('heading', { name: 'Jobs' })).toHaveProperty('tabIndex', -1);
+    });
+
+    it('focuses the row the user came back from and clears the pending target', async () => {
+      jobsListSession.returnFocusJobId = 'job_2';
+      renderPage();
+      await screen.findByText('Platform Engineer');
+
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole('link', { name: 'Platform Engineer' }),
+        ),
+      );
+      expect(jobsListSession.returnFocusJobId).toBeNull();
+    });
+
+    it('focuses the h1 when the job it came back from is not on the page', async () => {
+      jobsListSession.returnFocusJobId = 'job_999';
+      renderPage();
+      await screen.findByText('Senior Frontend Engineer');
+
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Jobs' })),
+      );
+      expect(jobsListSession.returnFocusJobId).toBeNull();
+    });
+
+    it('restores the remembered scroll position for the search', async () => {
+      const main = document.createElement('main');
+      document.body.appendChild(main);
+      jobsListSession.scrollTopBySearch.set(
+        JSON.stringify({ state: 'accepted', sort: 'newest', page: 1 }),
+        320,
+      );
+      const queryClient = new QueryClient({
+        defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+      });
+
+      render(
+        <QueryClientProvider client={queryClient}>
+          <JobsPage search={{ state: 'accepted', sort: 'newest', page: 1 }} onNavigate={vi.fn()} />
+        </QueryClientProvider>,
+        { container: main },
+      );
+      await screen.findByText('Senior Frontend Engineer');
+
+      await waitFor(() => expect(main.scrollTop).toBe(320));
+      main.remove();
+    });
   });
 
   it('decides the focused row with the keyboard and announces it once the write resolves', async () => {

@@ -1,12 +1,51 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { ReactNode } from 'react';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { JobListTable } from './job-list-table';
 import type { JobRowViewModel } from './job-row-view-model';
-import type { JobState } from './jobs-search-schema';
+import type { JobState, JobsSearchPatch } from './jobs-search-schema';
+
+const { linkProps } = vi.hoisted(() => ({
+  linkProps: [] as {
+    to?: string | undefined;
+    params?: unknown;
+    search?: unknown;
+  }[],
+}));
+
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  return {
+    ...actual,
+    Link: ({
+      to,
+      params,
+      search,
+      children,
+      ...rest
+    }: {
+      to?: string;
+      params?: unknown;
+      search?: unknown;
+      children?: ReactNode;
+    } & Record<string, unknown>) => {
+      linkProps.push({ to, params, search });
+      return (
+        <a href={typeof to === 'string' ? to : '#'} {...rest}>
+          {children}
+        </a>
+      );
+    },
+  };
+});
 
 afterEach(cleanup);
+
+beforeEach(() => {
+  linkProps.length = 0;
+});
 
 const NO_DECISION = { status: null, seen: false, hasNote: false } as const;
 
@@ -32,9 +71,12 @@ function jobRow(overrides: Partial<Extract<JobRowViewModel, { kind: 'job' }>> = 
 
 function renderTable(
   rows: readonly JobRowViewModel[],
-  options: { state?: JobState; selected?: ReadonlySet<number> } = {},
+  options: {
+    state?: JobState;
+    selected?: ReadonlySet<number>;
+    linkSearch?: JobsSearchPatch;
+  } = {},
 ) {
-  const onOpen = vi.fn();
   const onToggleRow = vi.fn();
   const onToggleAll = vi.fn();
   render(
@@ -43,13 +85,13 @@ function renderTable(
         rows={rows}
         state={options.state ?? 'accepted'}
         selected={options.selected ?? new Set()}
-        onOpen={onOpen}
+        linkSearch={options.linkSearch ?? {}}
         onToggleRow={onToggleRow}
         onToggleAll={onToggleAll}
       />
     </TooltipProvider>,
   );
-  return { onOpen, onToggleRow, onToggleAll };
+  return { onToggleRow, onToggleAll };
 }
 
 describe('JobListTable', () => {
@@ -68,7 +110,7 @@ describe('JobListTable', () => {
       }),
     ]);
 
-    expect(screen.getByRole('button', { name: 'Senior Frontend Engineer' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Senior Frontend Engineer' })).toBeDefined();
     expect(screen.getByText('Canonical Corp · Berlin · 3 days ago')).toBeDefined();
     // A missing location is omitted, never rendered as "(unknown)".
     expect(screen.getByText('Acme · 2 weeks ago')).toBeDefined();
@@ -76,7 +118,37 @@ describe('JobListTable', () => {
 
   it('names an untitled job', () => {
     renderTable([jobRow({ title: '' })]);
-    expect(screen.getByRole('button', { name: 'Untitled job' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Untitled job' })).toBeDefined();
+  });
+
+  it('links the row title to the detail route with the current search', () => {
+    renderTable([jobRow({ id: 'job_7', internalId: 7 })], {
+      linkSearch: { state: 'rejected', page: 2 },
+    });
+
+    expect(linkProps).toHaveLength(1);
+    expect(linkProps[0]?.to).toBe('/jobs/$jobId');
+    expect(linkProps[0]?.params).toEqual({ jobId: 'job_7' });
+    expect(linkProps[0]?.search).toEqual({ state: 'rejected', page: 2 });
+  });
+
+  it('links with a clean search on the default view', () => {
+    renderTable([jobRow()], { linkSearch: {} });
+
+    expect(linkProps[0]?.search).toEqual({});
+  });
+
+  it('keeps the row focus target on the link', () => {
+    renderTable([jobRow(), jobRow({ id: 'job_2', internalId: 2, title: 'Platform Engineer' })]);
+
+    expect(screen.getByRole('link', { name: 'Senior Frontend Engineer' })).toHaveProperty(
+      'dataset.jobRowIndex',
+      '0',
+    );
+    expect(screen.getByRole('link', { name: 'Platform Engineer' })).toHaveProperty(
+      'dataset.jobRowIndex',
+      '1',
+    );
   });
 
   it('renders the score as a chip wherever one exists', () => {
@@ -191,10 +263,31 @@ describe('JobListTable', () => {
       },
     ]);
 
-    expect(screen.getByRole('button', { name: 'Partial Engineer' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Partial Engineer' })).toBeDefined();
     expect(screen.getByText('3 days ago')).toBeDefined();
     expect(screen.getByText('LinkedIn id: src-9')).toBeDefined();
     expect(screen.getByText('Error: partial_extraction')).toBeDefined();
+  });
+
+  it('links a problem row to the detail page too', () => {
+    renderTable([
+      {
+        kind: 'problem',
+        id: 'job_9',
+        internalId: 9,
+        title: 'Partial Engineer',
+        company: null,
+        firstDiscoveredAt: '2026-12-19T12:00:00.000Z',
+        age: '3 days ago',
+        decision: NO_DECISION,
+        score: null,
+        displayScore: null,
+        extraction: 'partial',
+        diagnostics: [],
+      },
+    ]);
+
+    expect(linkProps[0]?.params).toEqual({ jobId: 'job_9' });
   });
 
   it('shows the company and the age of a problem row that has one', () => {
@@ -217,13 +310,6 @@ describe('JobListTable', () => {
 
     expect(screen.getByText('Hooli · 3 days ago')).toBeDefined();
     expect(screen.getByText('Error: filter_error')).toBeDefined();
-  });
-
-  it('opens a job from its title', () => {
-    const row = jobRow();
-    const { onOpen } = renderTable([row]);
-    fireEvent.click(screen.getByRole('button', { name: 'Senior Frontend Engineer' }));
-    expect(onOpen).toHaveBeenCalledWith(row);
   });
 
   it('selects a row and the whole page', () => {

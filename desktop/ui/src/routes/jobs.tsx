@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { ACTION_GUIDANCE } from '@/lib/error-surfaces';
 import { Button } from '@/components/ui/button';
@@ -9,7 +9,6 @@ import { PageHeader, PageHeaderTitle } from '@/components/shared/layout/page-hea
 import { ApiErrorDialog } from '@/components/shared/ui/api-error-dialog';
 import { ListErrorState, ListSkeleton } from '@/components/shared/ui/list-states';
 import { JobBulkBar } from '@/components/shared/features/jobs/job-bulk-bar';
-import { JobDetailDrawer } from '@/components/shared/features/jobs/job-detail-drawer';
 import { JobListTable } from '@/components/shared/features/jobs/job-list-table';
 import {
   rowTitle,
@@ -20,6 +19,11 @@ import { JobsEmptyState } from '@/components/shared/features/jobs/jobs-list-stat
 import { JobsToolbar, type NavigateOptions } from '@/components/shared/features/jobs/jobs-toolbar';
 import { useJobDecision } from '@/components/shared/features/jobs/use-job-decision';
 import { useJobListKeyboard } from '@/components/shared/features/jobs/use-job-list-keyboard';
+import {
+  consumeReturnFocusJobId,
+  jobsListSession,
+} from '@/components/shared/features/jobs/jobs-list-session';
+import { useJobsScrollRestoration } from '@/components/shared/features/jobs/use-jobs-scroll-restoration';
 import {
   JobsSearchSchema,
   buildJobsSearch,
@@ -147,15 +151,16 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
     [navigateProp, search.minScore],
   );
 
-  const queryClient = useQueryClient();
-  const { setStatus, bulkSetStatus, markSeen, pending, error, clearError, undo, canUndo } =
-    useJobDecision();
+  const navigate = useNavigate();
+  const { setStatus, bulkSetStatus, pending, error, clearError, undo, canUndo } = useJobDecision();
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const arrivalFocusRef = useRef(false);
   const lastToggledRef = useRef<number | null>(null);
   const lastWriteRef = useRef<LastWrite | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
-  const [openJobId, setOpenJobId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const [triageAnnouncement, setTriageAnnouncement] = useState('');
 
@@ -244,17 +249,17 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
     );
   }, [rowIds]);
 
-  const openRow = useCallback(
+  const openJob = useCallback(
     (row: JobRowViewModel) => {
       if (row.kind === 'excluded') return;
-      setOpenJobId(row.id);
-      // Opening a job marks it seen; the list is invalidated without a refetch
-      // so the "New" badge clears on the next visit instead of under the user.
-      void markSeen(row.id).then(() => {
-        void queryClient.invalidateQueries({ queryKey: ['jobs'], refetchType: 'none' });
+      jobsListSession.returnFocusJobId = row.id;
+      void navigate({
+        to: '/jobs/$jobId',
+        params: { jobId: row.id },
+        search: buildJobsSearch(search),
       });
     },
-    [markSeen, queryClient],
+    [navigate, search],
   );
 
   const applySingle = useCallback(
@@ -315,7 +320,7 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
     rowCount: rows.length,
     onOpen: (index) => {
       const row = rows[index];
-      if (row !== undefined) openRow(row);
+      if (row !== undefined) openJob(row);
     },
     onToggleSelected: (index) => {
       const row = rows[index];
@@ -333,6 +338,38 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
 
   const { setFocusedIndex } = keyboard;
   const searchKey = JSON.stringify(search);
+  useJobsScrollRestoration(searchKey, pageRef);
+
+  // Focus on arrival (§6.6): the row the user came back from, or the `h1` when
+  // they arrived from somewhere else or that row is no longer on the page.
+  // Waits for the first settled list so the row exists to be focused.
+  useEffect(() => {
+    if (arrivalFocusRef.current) return;
+    if (list.isPending && search.state !== 'failed') return;
+    arrivalFocusRef.current = true;
+
+    const returnJobId = consumeReturnFocusJobId();
+    const container = pageRef.current;
+    if (container === null) return;
+
+    if (returnJobId !== null) {
+      const index = rows.findIndex(
+        (row): row is Exclude<JobRowViewModel, { kind: 'excluded' }> =>
+          row.kind !== 'excluded' && row.id === returnJobId,
+      );
+      const link =
+        index === -1
+          ? null
+          : container.querySelector<HTMLElement>(`[data-job-row-index="${index}"]`);
+      if (link !== null) {
+        link.scrollIntoView?.({ block: 'nearest' });
+        link.focus({ preventScroll: true });
+        return;
+      }
+    }
+    headingRef.current?.focus();
+  }, [list.isPending, rows, search.state]);
+
   useEffect(() => {
     setSelected(new Set());
     lastToggledRef.current = null;
@@ -385,7 +422,7 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
           rows={rows}
           state={search.state}
           selected={selected}
-          onOpen={openRow}
+          linkSearch={buildJobsSearch(search)}
           onToggleRow={toggleRow}
           onToggleAll={toggleAll}
           onRowFocus={setFocusedIndex}
@@ -413,9 +450,11 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div ref={pageRef} className="flex flex-col gap-6">
       <PageHeader>
-        <PageHeaderTitle subtitle={SUBTITLE}>Jobs</PageHeaderTitle>
+        <PageHeaderTitle headingRef={headingRef} subtitle={SUBTITLE}>
+          Jobs
+        </PageHeaderTitle>
       </PageHeader>
 
       <JobsToolbar
@@ -445,10 +484,6 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
         onAction={retryLastWrite}
         onDismiss={clearError}
       />
-
-      {openJobId !== null && (
-        <JobDetailDrawer jobId={openJobId} onClose={() => setOpenJobId(null)} />
-      )}
     </div>
   );
 }

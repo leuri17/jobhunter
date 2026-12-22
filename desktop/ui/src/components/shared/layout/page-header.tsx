@@ -32,15 +32,27 @@ PageHeader.displayName = 'PageHeader';
 // --- Title Component ---
 interface PageHeaderTitleProps extends React.HTMLAttributes<HTMLDivElement> {
   subtitle?: string;
+  /**
+   * Makes the `h1` a programmatic focus target for a page that takes focus on
+   * arrival. It stays out of the tab order either way, and no other page's
+   * behaviour changes.
+   */
+  headingRef?: React.Ref<HTMLHeadingElement>;
 }
 
 const PageHeaderTitle = forwardRef<HTMLDivElement, PageHeaderTitleProps>(
-  ({ subtitle, children, ...props }, ref) => {
+  ({ subtitle, headingRef, children, ...props }, ref) => {
     usePageHeaderContext();
 
     return (
       <div ref={ref} {...props}>
-        <h1 className="text-2xl font-semibold">{children}</h1>
+        <h1
+          ref={headingRef}
+          tabIndex={headingRef === undefined ? undefined : -1}
+          className="text-2xl font-semibold"
+        >
+          {children}
+        </h1>
         {subtitle && <p className="text-sm text-muted-foreground">{subtitle}</p>}
       </div>
     );
