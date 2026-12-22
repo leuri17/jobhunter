@@ -1,43 +1,60 @@
 import { test, expect } from '@playwright/test';
 
-test('renders the Jobs heading', async ({ page }) => {
+test('renders the accepted jobs by default on a clean /jobs', async ({ page }) => {
   await page.goto('/jobs');
+
   await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible();
+  await expect(page.getByText('Platform Engineer')).toBeVisible();
+  await expect(page.getByText('Principal SRE')).toBeVisible();
+  // The scored jobs are not in the accepted view.
+  await expect(page.getByText('Staff Backend Engineer')).toBeHidden();
+  await expect(page).toHaveURL(/\/jobs$/);
 });
 
-test('state filter chip narrows the row count via GET /api/jobs', async ({ page }) => {
-  const jobsRequests: { state: string | null }[] = [];
-  page.on('request', (req) => {
-    if (req.url().includes('/api/jobs')) {
-      const state = new URL(req.url()).searchParams.get('state');
-      jobsRequests.push({ state });
-    }
-  });
+test('the tab pair switches between the triage and the problem states', async ({ page }) => {
+  await page.goto('/jobs');
 
-  // Register the wait BEFORE goto so the initial GET isn't missed.
-  const initialJobsResponse = page.waitForResponse(
-    (r) => r.url().includes('/api/jobs') && r.url().includes('state=scored'),
+  await page.getByRole('tab', { name: 'Problems' }).click();
+  await expect(page).toHaveURL(/state=partial/);
+  await expect(page.getByText('Partial Engineer')).toBeVisible();
+
+  await page.getByRole('tab', { name: 'Jobs' }).click();
+  await expect(page).toHaveURL(/\/jobs$/);
+  await expect(page.getByText('Principal SRE')).toBeVisible();
+});
+
+test('a state chip writes the view to the URL', async ({ page }) => {
+  await page.goto('/jobs');
+
+  await page.getByRole('button', { name: 'Rejected' }).click();
+
+  await expect(page).toHaveURL(/state=rejected/);
+  await expect(page.getByText('Junior QA Engineer')).toBeVisible();
+  await expect(page.getByText('Excluded company: Soylent')).toBeVisible();
+});
+
+test('the search box keeps a trailing space while the URL is trimmed', async ({ page }) => {
+  await page.goto('/jobs');
+  const search = page.getByRole('searchbox', { name: 'Search jobs' });
+
+  await search.fill('engineer ');
+
+  await expect(search).toHaveValue('engineer ');
+  await expect(page).toHaveURL(/\/jobs\?q=engineer$/);
+});
+
+test('a keyboard decision reaches the sidecar and shows on the row', async ({ page }) => {
+  const decision = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'PUT' && response.url().endsWith('/api/jobs/job_7/decision'),
   );
   await page.goto('/jobs');
-  await initialJobsResponse;
+  await expect(page.getByText('Platform Engineer')).toBeVisible();
 
-  // Default filter is `scored`; the fixture seeds 3 scored jobs.
-  await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible();
-  await expect(page.getByText('Staff Backend Engineer')).toBeVisible();
-  await expect(page.getByText('Principal SRE')).toBeHidden();
-  const scoredRows = await page.locator('tbody tr').count();
-  expect(scoredRows).toBeGreaterThan(1);
+  await page.keyboard.press('j');
+  await page.keyboard.press('s');
+  await decision;
 
-  // Click the `accepted` chip. Fixture seeds 1 accepted job.
-  const acceptedResponse = page.waitForResponse(
-    (r) => r.url().includes('/api/jobs') && r.url().includes('state=accepted'),
-  );
-  await page.getByRole('button', { name: 'accepted', exact: true }).click();
-  await acceptedResponse;
-
-  await expect(page.getByText('Principal SRE')).toBeVisible();
-  await expect(page.getByText('Staff Backend Engineer')).toBeHidden();
-  const acceptedRows = await page.locator('tbody tr').count();
-  expect(acceptedRows).toBeLessThan(scoredRows);
-  expect(jobsRequests.some((r) => r.state === 'accepted')).toBe(true);
+  await expect(page.getByText('Saved').first()).toBeVisible();
+  await expect(page).toHaveURL(/\/jobs$/);
 });
