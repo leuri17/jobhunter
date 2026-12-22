@@ -70,6 +70,10 @@ export function JobsPage() {
         ...(search.minScore !== undefined ? { minScore: search.minScore } : {}),
       }),
     enabled: search.state !== 'failed',
+    // The list is a work queue: it refetches whenever the page is opened
+    // again, so a job that was opened (and marked seen) elsewhere no
+    // longer shows up as "New".
+    refetchOnMount: 'always',
   });
 
   const rows = (jobs.data?.jobs ?? []).map((row) => toJobRowViewModel(row));
