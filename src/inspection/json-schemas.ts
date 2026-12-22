@@ -29,28 +29,45 @@ const iso8601 = z.string().datetime({ offset: true });
 // Per-state `JobListRow` variants
 // ---------------------------------------------------------------------------
 
+const JobListDecisionSchema = z
+  .object({
+    status: z.union([z.literal('saved'), z.literal('applied'), z.literal('hidden'), z.null()]),
+    seen: z.boolean(),
+    hasNote: z.boolean(),
+  })
+  .strict();
+
+/** Fields every job-shaped row variant carries. */
+const jobRowCommon = {
+  decision: JobListDecisionSchema,
+  score: z.number().nullable(),
+  displayScore: z.string().nullable(),
+  extraction: z.union([z.literal('complete'), z.literal('partial'), z.literal('failed')]),
+};
+
+const scoreStatusSchema = z.union([
+  z.literal('complete'),
+  z.literal('reused'),
+  z.literal('failed'),
+  z.literal('skipped'),
+  z.literal('cancelled'),
+  z.literal('—'),
+]);
+
 const JobListRowAllSchema = z
   .object({
     state: z.literal('all'),
     id: z.string(),
     internalId: z.number().int(),
     sourceJobId: z.string(),
-    extraction: z.union([z.literal('complete'), z.literal('partial'), z.literal('failed')]),
     filter: z.union([
       z.literal('accepted'),
       z.literal('rejected'),
       z.literal('error'),
       z.literal('—'),
     ]),
-    scoreStatus: z.union([
-      z.literal('complete'),
-      z.literal('reused'),
-      z.literal('failed'),
-      z.literal('skipped'),
-      z.literal('cancelled'),
-      z.literal('—'),
-    ]),
-    score: z.string(),
+    scoreStatus: scoreStatusSchema,
+    ...jobRowCommon,
     title: z.string(),
     company: z.string(),
     location: z.string(),
@@ -68,6 +85,7 @@ const JobListRowScoredSchema = z
     company: z.string().nullable(),
     location: z.string().nullable(),
     overallScore: z.number(),
+    ...jobRowCommon,
     displayScore: z.string(),
     firstDiscoveredAt: iso8601,
   })
@@ -82,15 +100,10 @@ const JobListRowAcceptedSchema = z
     title: z.string().nullable(),
     company: z.string().nullable(),
     location: z.string().nullable(),
-    scoreStatus: z.union([
-      z.literal('complete'),
-      z.literal('reused'),
-      z.literal('failed'),
-      z.literal('skipped'),
-      z.literal('cancelled'),
-      z.literal('—'),
-    ]),
+    scoreStatus: scoreStatusSchema,
     filteredAt: iso8601,
+    firstDiscoveredAt: iso8601,
+    ...jobRowCommon,
   })
   .strict();
 
@@ -103,16 +116,11 @@ const JobListRowRejectedSchema = z
     title: z.string().nullable(),
     company: z.string().nullable(),
     location: z.string().nullable(),
-    scoreStatus: z.union([
-      z.literal('complete'),
-      z.literal('reused'),
-      z.literal('failed'),
-      z.literal('skipped'),
-      z.literal('cancelled'),
-      z.literal('—'),
-    ]),
+    scoreStatus: scoreStatusSchema,
     rejectionReason: z.string(),
     filteredAt: iso8601,
+    firstDiscoveredAt: iso8601,
+    ...jobRowCommon,
   })
   .strict();
 
@@ -132,6 +140,8 @@ const JobListRowUnscoredSchema = z
       z.literal('skipped'),
     ]),
     lastAttemptAt: iso8601.nullable(),
+    firstDiscoveredAt: iso8601,
+    ...jobRowCommon,
   })
   .strict();
 
@@ -145,6 +155,7 @@ const JobListRowPartialSchema = z
     missingFields: z.array(z.string()),
     errorCode: z.string(),
     discoveredAt: iso8601,
+    ...jobRowCommon,
   })
   .strict();
 
@@ -171,6 +182,8 @@ const JobListRowFilterErrorsSchema = z
     company: z.string().nullable(),
     errorCode: z.string(),
     lastAttemptAt: iso8601,
+    firstDiscoveredAt: iso8601,
+    ...jobRowCommon,
   })
   .strict();
 
@@ -185,6 +198,8 @@ const JobListRowScoringErrorsSchema = z
     errorCode: z.string(),
     attempts: z.number().int(),
     lastAttemptAt: iso8601,
+    firstDiscoveredAt: iso8601,
+    ...jobRowCommon,
   })
   .strict();
 
@@ -210,6 +225,20 @@ const JobListFiltersSchema = z
     company: z.string().nullable(),
     location: z.string().nullable(),
     runId: z.number().int().nullable(),
+    query: z.string().nullable(),
+    sort: z.union([
+      z.literal('newest'),
+      z.literal('oldest'),
+      z.literal('score'),
+      z.literal('company'),
+    ]),
+    triage: z.union([
+      z.literal('saved'),
+      z.literal('applied'),
+      z.literal('hidden'),
+      z.literal('new'),
+      z.null(),
+    ]),
   })
   .strict();
 
@@ -229,6 +258,8 @@ export const JobListJsonSchema = z
     ]),
     filters: JobListFiltersSchema,
     limit: z.number().int().nonnegative(),
+    offset: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
     returned: z.number().int().nonnegative(),
     jobs: z.array(JobListRowJsonSchema),
   })

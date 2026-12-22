@@ -36,6 +36,9 @@ import {
 const TS = '2026-08-20T10:00:00.000Z';
 const TS2 = '2026-08-20T10:30:00.000Z';
 
+const NO_DECISION = { status: null, seen: false, hasNote: false } as const;
+const SEEN_SAVED = { status: 'saved' as const, seen: true, hasNote: true };
+
 /** Fixture for one `JobListRow` of every documented state. */
 const ROW_BY_STATE = {
   all: {
@@ -46,7 +49,9 @@ const ROW_BY_STATE = {
     extraction: 'complete' as const,
     filter: 'accepted' as const,
     scoreStatus: 'complete' as const,
-    score: '85.0',
+    score: 85,
+    displayScore: '85.0',
+    decision: SEEN_SAVED,
     title: 'Senior Engineer',
     company: 'Acme',
     location: 'Rotterdam',
@@ -61,7 +66,10 @@ const ROW_BY_STATE = {
     company: 'Beta',
     location: 'Amsterdam',
     overallScore: 92,
+    score: 92,
     displayScore: '92.0',
+    decision: NO_DECISION,
+    extraction: 'complete' as const,
     firstDiscoveredAt: TS,
   },
   accepted: {
@@ -74,6 +82,11 @@ const ROW_BY_STATE = {
     location: 'Utrecht',
     scoreStatus: 'complete' as const,
     filteredAt: TS,
+    firstDiscoveredAt: TS,
+    score: null,
+    displayScore: null,
+    decision: NO_DECISION,
+    extraction: 'complete' as const,
   },
   rejected: {
     state: 'rejected' as const,
@@ -86,6 +99,11 @@ const ROW_BY_STATE = {
     scoreStatus: 'skipped' as const,
     rejectionReason: 'location_mismatch',
     filteredAt: TS,
+    firstDiscoveredAt: TS,
+    score: null,
+    displayScore: null,
+    decision: NO_DECISION,
+    extraction: 'complete' as const,
   },
   unscored: {
     state: 'unscored' as const,
@@ -97,6 +115,11 @@ const ROW_BY_STATE = {
     location: 'Rotterdam',
     scoringStatus: 'pending' as const,
     lastAttemptAt: null,
+    firstDiscoveredAt: TS,
+    score: null,
+    displayScore: null,
+    decision: NO_DECISION,
+    extraction: 'complete' as const,
   },
   partial: {
     state: 'partial' as const,
@@ -107,6 +130,10 @@ const ROW_BY_STATE = {
     missingFields: ['description'],
     errorCode: 'partial_extraction',
     discoveredAt: TS,
+    score: null,
+    displayScore: null,
+    decision: NO_DECISION,
+    extraction: 'partial' as const,
   },
   failed: {
     state: 'failed' as const,
@@ -127,6 +154,11 @@ const ROW_BY_STATE = {
     company: 'Zeta',
     errorCode: 'filter_runtime_error',
     lastAttemptAt: TS,
+    firstDiscoveredAt: TS,
+    score: null,
+    displayScore: null,
+    decision: NO_DECISION,
+    extraction: 'complete' as const,
   },
   'scoring-errors': {
     state: 'scoring-errors' as const,
@@ -138,6 +170,11 @@ const ROW_BY_STATE = {
     errorCode: 'ai_provider_request_failed',
     attempts: 3,
     lastAttemptAt: TS,
+    firstDiscoveredAt: TS,
+    score: null,
+    displayScore: null,
+    decision: NO_DECISION,
+    extraction: 'complete' as const,
   },
 } as const;
 
@@ -150,8 +187,13 @@ const jobListEnvelope = (state: keyof typeof ROW_BY_STATE) => ({
     company: null,
     location: null,
     runId: null,
+    query: null,
+    sort: 'newest' as const,
+    triage: null,
   },
   limit: 50,
+  offset: 0,
+  total: 1,
   returned: 1,
   jobs: [ROW_BY_STATE[state]],
 });
@@ -406,6 +448,22 @@ describe('JobListJsonSchema', () => {
     const fixture = {
       ...jobListEnvelope('all'),
       jobs: [{ ...ROW_BY_STATE.all, firstDiscoveredAt: 'not-a-date' }],
+    };
+    const result = JobListJsonSchema.safeParse(fixture);
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a job-shaped row that carries no decision', () => {
+    const { decision: _decision, ...withoutDecision } = ROW_BY_STATE.accepted;
+    const fixture = { ...jobListEnvelope('accepted'), jobs: [withoutDecision] };
+    const result = JobListJsonSchema.safeParse(fixture);
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a job-shaped row whose score is a display string', () => {
+    const fixture = {
+      ...jobListEnvelope('accepted'),
+      jobs: [{ ...ROW_BY_STATE.accepted, score: '85.0' }],
     };
     const result = JobListJsonSchema.safeParse(fixture);
     expect(result.success).toBe(false);

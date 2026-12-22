@@ -1,11 +1,12 @@
 /**
  * JobsListService — read-side service for `jobs list`.
  *
- * Validates the request refinements (`limit`, `minScore`, `runId`), asks
- * the repository for the matching JobRows (the SQL lives there so
- * the service stays thin), maps each row to the per-state
- * `JobListRow` discriminated-union variant, applies the documented
- * sort, and truncates to `limit`.
+ * Validates the request refinements (`limit`, `offset`, `minScore`, `runId`,
+ * `query`, `sort`, `triage`), asks the repository for one page of JobRows
+ * (ordering, filtering, paging and the total count all live in the SQL so the
+ * service stays thin) and maps each row to the per-state `JobListRow`
+ * discriminated-union variant. The service never re-sorts or re-truncates a
+ * page — that would break paging.
  *
  * Domain boundary: this service imports `src/persistence/repositories/`
  * — the only module under `src/inspection/` allowed to do so. It does
@@ -15,6 +16,9 @@
 
 import { InspectionValidationError } from '../errors.js';
 import {
+  JOB_LIST_SORTS,
+  JOB_LIST_TRIAGE_FILTERS,
+  type JobListDecision,
   type JobListResult,
   type JobListRow,
   type JobListRowAccepted,
@@ -26,27 +30,36 @@ import {
   type JobListRowScored,
   type JobListRowScoringErrors,
   type JobListRowUnscored,
+  type JobListSort,
   type JobListState,
+  type JobListTriageFilter,
 } from '../state.js';
 import { formatDisplayScore } from '../../scoring/score-formula.js';
 import type { Repositories } from '../../persistence/repositories/index.js';
 import type {
   DiscoveryErrorRow,
   ExtractionAttemptRow,
-  JobRow,
+  JobListPageRow,
 } from '../../persistence/repositories/jobs.js';
 
 /** Maximum limit the service allows (default `50`). */
 const DEFAULT_LIMIT = 50;
 
+/** Longest accepted search query. */
+const MAX_QUERY_LENGTH = 120;
+
 /** Internal: validation envelope returned by `validateInput`. */
 interface ValidatedListInput {
   readonly state: JobListState;
   readonly limit: number;
+  readonly offset: number;
   readonly minScore: number | null;
   readonly company: string | null;
   readonly location: string | null;
   readonly runId: number | null;
+  readonly query: string | null;
+  readonly sort: JobListSort;
+  readonly triage: JobListTriageFilter | null;
 }
 
 export interface JobsListServiceOptions {
@@ -57,10 +70,14 @@ export interface JobsListServiceOptions {
 export interface JobsListInput {
   readonly state: JobListState;
   readonly limit?: number;
+  readonly offset?: number;
   readonly minScore?: number;
   readonly company?: string;
   readonly location?: string;
   readonly runId?: number;
+  readonly query?: string;
+  readonly sort?: JobListSort;
+  readonly triage?: JobListTriageFilter;
 }
 
 /**
@@ -74,48 +91,61 @@ export class JobsListService {
   constructor(private readonly repositories: Repositories) {}
 
   /**
-   * Resolve the listed jobs for the requested state, applying the
+   * Resolve one page of the listed jobs for the requested state, applying the
    * documented refinements.
    *
-   * Throws `InspectionValidationError` for invalid `limit`,
-   * `minScore`, or `run` inputs. The service
-   * treats the input as fail-fast — every invalid refinement is
-   * surfaced BEFORE any DB query so the sidecar's HTTP error
-   * mapping (`InvalidUsage` = 2) is deterministic.
+   * Throws `InspectionValidationError` for invalid `limit`, `offset`,
+   * `minScore`, `sort`, `query` or `triage` inputs. The service treats the
+   * input as fail-fast — every invalid refinement is surfaced BEFORE any DB
+   * query so the sidecar's HTTP error mapping (`InvalidUsage` = 2) is
+   * deterministic.
+   *
+   * `minScore` narrows the `scored` state only; every other state ignores it
+   * and reports `refinements.minimumScore: null`.
    */
   async list(input: JobsListInput): Promise<JobListResult> {
     const validated = validateInput(input);
 
     if (validated.state === 'failed') {
-      // `failed` is sourced from `discoveryErrors`, not `jobs`. The
-      // service hits `JobRepository.listDiscoveryErrorsByRun` and maps
-      // each row to the `JobListRowFailed` variant.
-      const rows = await this.fetchFailedRows(validated);
-      const sorted = sortJobListRows('failed', rows);
-      const truncated = sorted.slice(0, validated.limit);
+      // `failed` is sourced from `discoveryErrors`, not `jobs`. The service
+      // hits `JobRepository.listDiscoveryErrorsByRun` and maps each row to the
+      // `JobListRowFailed` variant. Discovery errors have no job, company or
+      // decision, so only `runId`, `offset` and `limit` apply here.
+      const all = sortJobListRows('failed', await this.fetchFailedRows(validated));
+      const rows = all.slice(validated.offset, validated.offset + validated.limit);
       return {
         state: 'failed',
-        rows: truncated,
+        rows,
         refinements: {
-          minimumScore: validated.minScore,
-          company: validated.company,
-          location: validated.location,
+          minimumScore: null,
+          company: null,
+          location: null,
           runId: validated.runId,
+          query: null,
+          sort: 'newest',
+          triage: null,
         },
         limit: validated.limit,
-        returned: truncated.length,
+        offset: validated.offset,
+        total: all.length,
+        returned: rows.length,
       };
     }
 
-    // 8 job-shaped states — defer to the repository's listByState.
+    // 8 job-shaped states — defer to the repository's listPage.
     const stateExcludingFailed: Exclude<JobListState, 'failed'> = validated.state;
-    const jobRows = await this.repositories.jobs.listByState({
+    const appliedMinScore = stateExcludingFailed === 'scored' ? validated.minScore : null;
+    const page = await this.repositories.jobs.listPage({
       state: stateExcludingFailed,
       limit: validated.limit,
-      ...(validated.minScore !== null ? { minScore: validated.minScore } : {}),
+      offset: validated.offset,
+      sort: validated.sort,
+      ...(appliedMinScore !== null ? { minScore: appliedMinScore } : {}),
       ...(validated.company !== null ? { company: validated.company } : {}),
       ...(validated.location !== null ? { location: validated.location } : {}),
       ...(validated.runId !== null ? { runId: validated.runId } : {}),
+      ...(validated.query !== null ? { query: validated.query } : {}),
+      ...(validated.triage !== null ? { triage: validated.triage } : {}),
     });
 
     // Pre-pass: build a `PageContext` with every cross-table row the
@@ -123,24 +153,29 @@ export class JobsListService {
     // total (one per repo) regardless of how many JobRows the page
     // contains; the per-row mapper is then synchronous (audit
     // B3-C.1.11).
-    const jobIds = jobRows.map((r) => r.id);
-    const ctx = await preloadPageData(this.repositories, jobIds);
+    const ctx = await preloadPageData(
+      this.repositories,
+      page.rows.map((row) => row.id),
+    );
 
-    const rows = jobRows.map((row) => mapJobRowToListRow(stateExcludingFailed, row, ctx));
-    const sorted = sortJobListRows(validated.state, rows);
-    const truncated = sorted.slice(0, validated.limit);
+    const rows = page.rows.map((row) => mapJobRowToListRow(stateExcludingFailed, row, ctx));
 
     return {
       state: validated.state,
-      rows: truncated,
+      rows,
       refinements: {
-        minimumScore: validated.minScore,
+        minimumScore: appliedMinScore,
         company: validated.company,
         location: validated.location,
         runId: validated.runId,
+        query: validated.query,
+        sort: validated.sort,
+        triage: validated.triage,
       },
       limit: validated.limit,
-      returned: truncated.length,
+      offset: validated.offset,
+      total: page.total,
+      returned: rows.length,
     };
   }
 
@@ -161,7 +196,7 @@ export class JobsListService {
     if (runId === null) {
       // Without `runId`, the failed state is empty (the table is
       // indexed by pipelineRunId; a global scan would require a
-      // new repository method not in scope.
+      // new repository method not in scope).
       return [];
     }
     const errors = await this.repositories.jobs.listDiscoveryErrorsByRun(runId);
@@ -174,9 +209,11 @@ export class JobsListService {
 }
 
 /**
- * Pure: validate the raw CLI input into the documented envelope.
- * Throws `InspectionValidationError` on every documented failure
- * surface (`jobs_list_invalid_limit`, `jobs_list_invalid_min_score`).
+ * Pure: validate the raw input into the documented envelope.
+ * Throws `InspectionValidationError` on every documented failure surface
+ * (`jobs_list_invalid_limit`, `jobs_list_invalid_offset`,
+ * `jobs_list_invalid_min_score`, `jobs_list_invalid_sort`,
+ * `jobs_list_invalid_query`, `jobs_list_invalid_triage`).
  */
 function validateInput(input: JobsListInput): ValidatedListInput {
   // `limit` — positive integer, default 50.
@@ -190,6 +227,19 @@ function validateInput(input: JobsListInput): ValidatedListInput {
       );
     }
     limit = input.limit;
+  }
+
+  // `offset` — integer >= 0, default 0.
+  let offset = 0;
+  if (input.offset !== undefined) {
+    if (!Number.isInteger(input.offset) || input.offset < 0) {
+      throw new InspectionValidationError(
+        'jobs_list_invalid_offset',
+        `offset must be an integer >= 0 (received ${input.offset}).`,
+        { offset: input.offset },
+      );
+    }
+    offset = input.offset;
   }
 
   // `minScore` — 0..100 number, or absent.
@@ -225,13 +275,59 @@ function validateInput(input: JobsListInput): ValidatedListInput {
   const company = input.company === undefined ? null : input.company.toLowerCase();
   const location = input.location === undefined ? null : input.location.toLowerCase();
 
+  // `query` — at most 120 characters; surrounding whitespace is not part of
+  // the search, and a blank query is no query at all.
+  let query: string | null = null;
+  if (input.query !== undefined) {
+    if (typeof input.query !== 'string' || input.query.length > MAX_QUERY_LENGTH) {
+      throw new InspectionValidationError(
+        'jobs_list_invalid_query',
+        `query must be a string of at most ${MAX_QUERY_LENGTH} characters (received ${typeof input.query === 'string' ? `${input.query.length} characters` : typeof input.query}).`,
+        { query: input.query },
+      );
+    }
+    const trimmed = input.query.trim();
+    query = trimmed.length === 0 ? null : trimmed;
+  }
+
+  // `sort` — one of the documented keys, default `newest`.
+  let sort: JobListSort = 'newest';
+  if (input.sort !== undefined) {
+    if (!JOB_LIST_SORTS.includes(input.sort)) {
+      throw new InspectionValidationError(
+        'jobs_list_invalid_sort',
+        `sort must be one of ${JOB_LIST_SORTS.join(', ')} (received ${String(input.sort)}).`,
+        { sort: input.sort },
+      );
+    }
+    sort = input.sort;
+  }
+
+  // `triage` — one of the documented filters, or absent (= everything except
+  // hidden).
+  let triage: JobListTriageFilter | null = null;
+  if (input.triage !== undefined) {
+    if (!JOB_LIST_TRIAGE_FILTERS.includes(input.triage)) {
+      throw new InspectionValidationError(
+        'jobs_list_invalid_triage',
+        `triage must be one of ${JOB_LIST_TRIAGE_FILTERS.join(', ')} (received ${String(input.triage)}).`,
+        { triage: input.triage },
+      );
+    }
+    triage = input.triage;
+  }
+
   return {
     state: input.state,
     limit,
+    offset,
     minScore,
     company,
     location,
     runId,
+    query,
+    sort,
+    triage,
   };
 }
 
@@ -335,22 +431,21 @@ async function preloadPageData(
 // ---------------------------------------------------------------------------
 
 /**
- * Convert one `JobRow` into the per-state `JobListRow` variant. The
- * per-state shape lives in `state.ts`; this mapper pulls the
- * cross-table fields from the pre-loaded `PageContext` so the per-row
- * work is O(1) and the page as a whole issues a fixed number of
- * SELECTs regardless of N.
+ * Convert one page row into the per-state `JobListRow` variant. The per-state
+ * shape lives in `state.ts`; this mapper pulls the cross-table fields from the
+ * pre-loaded `PageContext` so the per-row work is O(1) and the page as a whole
+ * issues a fixed number of SELECTs regardless of N.
  */
 function mapJobRowToListRow(
   state: Exclude<JobListState, 'failed'>,
-  row: JobRow,
+  row: JobListPageRow,
   ctx: PageContext,
 ): JobListRow {
   switch (state) {
     case 'all':
       return jobRowToAllRow(row, ctx);
     case 'scored':
-      return jobRowToScoredRow(row, ctx);
+      return jobRowToScoredRow(row);
     case 'accepted':
       return jobRowToAcceptedRow(row, ctx);
     case 'rejected':
@@ -371,19 +466,41 @@ function mapJobRowToListRow(
   }
 }
 
-function jobRowToAllRow(row: JobRow, ctx: PageContext): JobListRowAll {
-  const jobId = `job_${row.id}`;
+/** The row's triage decision, as carried by the page query's join. */
+function decisionOf(row: JobListPageRow): JobListDecision {
+  return {
+    status: row.decisionStatus,
+    seen: row.decisionSeen,
+    hasNote: row.decisionHasNote,
+  };
+}
+
+/**
+ * The row's score and its display form. `null` means "this job has no score",
+ * which is a normal state — never a placeholder string.
+ */
+function scoreOf(row: JobListPageRow): {
+  readonly score: number | null;
+  readonly displayScore: string | null;
+} {
+  return row.score === null
+    ? { score: null, displayScore: null }
+    : { score: row.score, displayScore: formatDisplayScore(row.score) };
+}
+
+function jobRowToAllRow(row: JobListPageRow, ctx: PageContext): JobListRowAll {
   const activeFilter = ctx.filterByJobId.get(row.id) ?? null;
   const activeScore = ctx.successfulScoreByJobId.get(row.id) ?? null;
   return {
     state: 'all',
-    id: jobId,
+    id: `job_${row.id}`,
     internalId: row.id,
     sourceJobId: row.sourceJobId,
     extraction: row.extractionStatus,
     filter: activeFilter === null ? '—' : activeFilter.overallOutcome,
     scoreStatus: activeScore === null ? '—' : activeScore.success ? 'complete' : 'failed',
-    score: activeScore === null ? '—' : formatDisplayScore(activeScore.overallScore),
+    ...scoreOf(row),
+    decision: decisionOf(row),
     title: row.title ?? '',
     company: row.company ?? '',
     location: row.location ?? '',
@@ -391,25 +508,12 @@ function jobRowToAllRow(row: JobRow, ctx: PageContext): JobListRowAll {
   };
 }
 
-function jobRowToScoredRow(row: JobRow, ctx: PageContext): JobListRowScored {
-  const activeScore = ctx.successfulScoreByJobId.get(row.id) ?? null;
-  if (activeScore === null) {
-    // Defensive: the repository already filtered to active+successful
-    // score results, but if the row was just deactivated between the
-    // SELECT and the mapper, fall back to a placeholder rather than
-    // surfacing a crash. The service layer expects this to be rare.
-    return {
-      state: 'scored',
-      id: `job_${row.id}`,
-      internalId: row.id,
-      sourceJobId: row.sourceJobId,
-      title: row.title ?? '',
-      company: row.company ?? '',
-      location: row.location ?? '',
-      overallScore: 0,
-      displayScore: '—',
-      firstDiscoveredAt: row.firstDiscoveryTimestamp,
-    };
+function jobRowToScoredRow(row: JobListPageRow): JobListRowScored {
+  const score = row.score;
+  if (score === null) {
+    // The `scored` state only selects rows with an active successful score;
+    // reaching this branch means the join and the state predicate disagree.
+    throw new Error(`scored row without an active successful score: job_${row.id}`);
   }
   return {
     state: 'scored',
@@ -419,13 +523,16 @@ function jobRowToScoredRow(row: JobRow, ctx: PageContext): JobListRowScored {
     title: row.title ?? '',
     company: row.company ?? '',
     location: row.location ?? '',
-    overallScore: activeScore.overallScore,
-    displayScore: formatDisplayScore(activeScore.overallScore),
+    overallScore: score,
+    score,
+    displayScore: formatDisplayScore(score),
+    decision: decisionOf(row),
+    extraction: row.extractionStatus,
     firstDiscoveredAt: row.firstDiscoveryTimestamp,
   };
 }
 
-function jobRowToAcceptedRow(row: JobRow, ctx: PageContext): JobListRowAccepted {
+function jobRowToAcceptedRow(row: JobListPageRow, ctx: PageContext): JobListRowAccepted {
   const activeFilter = ctx.filterByJobId.get(row.id) ?? null;
   return {
     state: 'accepted',
@@ -437,10 +544,14 @@ function jobRowToAcceptedRow(row: JobRow, ctx: PageContext): JobListRowAccepted 
     location: row.location ?? '',
     scoreStatus: scoreStatusFromCtx(ctx, row.id),
     filteredAt: activeFilter?.timestamp ?? row.firstDiscoveryTimestamp,
+    firstDiscoveredAt: row.firstDiscoveryTimestamp,
+    ...scoreOf(row),
+    decision: decisionOf(row),
+    extraction: row.extractionStatus,
   };
 }
 
-function jobRowToRejectedRow(row: JobRow, ctx: PageContext): JobListRowRejected {
+function jobRowToRejectedRow(row: JobListPageRow, ctx: PageContext): JobListRowRejected {
   const activeFilter = ctx.filterByJobId.get(row.id) ?? null;
   const reasons = activeFilter?.rejectionReasons ?? [];
   return {
@@ -454,10 +565,14 @@ function jobRowToRejectedRow(row: JobRow, ctx: PageContext): JobListRowRejected 
     scoreStatus: scoreStatusFromCtx(ctx, row.id),
     rejectionReason: reasons.length === 0 ? '—' : reasons.join('; '),
     filteredAt: activeFilter?.timestamp ?? row.firstDiscoveryTimestamp,
+    firstDiscoveredAt: row.firstDiscoveryTimestamp,
+    ...scoreOf(row),
+    decision: decisionOf(row),
+    extraction: row.extractionStatus,
   };
 }
 
-function jobRowToUnscoredRow(row: JobRow): JobListRowUnscored {
+function jobRowToUnscoredRow(row: JobListPageRow): JobListRowUnscored {
   return {
     state: 'unscored',
     id: `job_${row.id}`,
@@ -468,14 +583,17 @@ function jobRowToUnscoredRow(row: JobRow): JobListRowUnscored {
     location: row.location ?? '',
     scoringStatus: 'pending',
     lastAttemptAt: null,
+    firstDiscoveredAt: row.firstDiscoveryTimestamp,
+    ...scoreOf(row),
+    decision: decisionOf(row),
+    extraction: row.extractionStatus,
   };
 }
 
-function jobRowToPartialRow(row: JobRow, ctx: PageContext): JobListRowPartial {
-  // The repository already filtered to `extractionStatus='partial'`.
-  // The `missingFields` + `errorCode` come from the latest failed
-  // extraction attempt for the job (pre-loaded into PageContext by
-  // `preloadPageData`).
+function jobRowToPartialRow(row: JobListPageRow, ctx: PageContext): JobListRowPartial {
+  // The repository already filtered to `extractionStatus='partial'`. The
+  // `missingFields` + `errorCode` come from the latest failed extraction
+  // attempt for the job (pre-loaded into PageContext by `preloadPageData`).
   const latest = ctx.latestFailedExtractionAttemptByJobId.get(row.id) ?? null;
   return {
     state: 'partial',
@@ -486,10 +604,13 @@ function jobRowToPartialRow(row: JobRow, ctx: PageContext): JobListRowPartial {
     missingFields: latest === null ? [] : ['description', 'company'],
     errorCode: latest === null ? 'partial_extraction' : (latest.errorCode ?? 'partial_extraction'),
     discoveredAt: row.firstDiscoveryTimestamp,
+    ...scoreOf(row),
+    decision: decisionOf(row),
+    extraction: row.extractionStatus,
   };
 }
 
-function jobRowToFilterErrorsRow(row: JobRow, ctx: PageContext): JobListRowFilterErrors {
+function jobRowToFilterErrorsRow(row: JobListPageRow, ctx: PageContext): JobListRowFilterErrors {
   const activeFilter = ctx.filterByJobId.get(row.id) ?? null;
   return {
     state: 'filter-errors',
@@ -500,10 +621,14 @@ function jobRowToFilterErrorsRow(row: JobRow, ctx: PageContext): JobListRowFilte
     company: row.company ?? '',
     errorCode: 'filter_error',
     lastAttemptAt: activeFilter?.timestamp ?? row.firstDiscoveryTimestamp,
+    firstDiscoveredAt: row.firstDiscoveryTimestamp,
+    ...scoreOf(row),
+    decision: decisionOf(row),
+    extraction: row.extractionStatus,
   };
 }
 
-function jobRowToScoringErrorsRow(row: JobRow, ctx: PageContext): JobListRowScoringErrors {
+function jobRowToScoringErrorsRow(row: JobListPageRow, ctx: PageContext): JobListRowScoringErrors {
   const activeScore = ctx.failedScoreByJobId.get(row.id) ?? null;
   const latest = ctx.latestFailedExtractionAttemptByJobId.get(row.id) ?? null;
   const attempts = latest === null ? 0 : 1;
@@ -517,6 +642,10 @@ function jobRowToScoringErrorsRow(row: JobRow, ctx: PageContext): JobListRowScor
     errorCode: activeScore?.errorCode ?? 'scoring_error',
     attempts,
     lastAttemptAt: activeScore?.timestamp ?? row.firstDiscoveryTimestamp,
+    firstDiscoveredAt: row.firstDiscoveryTimestamp,
+    ...scoreOf(row),
+    decision: decisionOf(row),
+    extraction: row.extractionStatus,
   };
 }
 
