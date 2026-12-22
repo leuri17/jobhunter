@@ -509,3 +509,180 @@ describe('job decision endpoints (#413)', () => {
     expect(check.json().decision.status).toBeNull();
   });
 });
+
+describe('GET /api/jobs query parameters (#365)', () => {
+  let app: FastifyInstance;
+  let home: string;
+  const acceptedJobIds: number[] = [];
+  let hiddenJobId = 0;
+
+  function insertJob(
+    repositories: Repositories,
+    seed: {
+      readonly sourceJobId: string;
+      readonly title: string;
+      readonly company: string;
+      readonly location: string;
+      readonly discoveredAt: string;
+    },
+  ): number {
+    const rows = repositories.db
+      .insert(schema.jobs)
+      .values({
+        sourceJobId: seed.sourceJobId,
+        extractionStatus: 'complete',
+        firstDiscoveryTimestamp: seed.discoveredAt,
+        lastRediscoveryTimestamp: seed.discoveredAt,
+        title: seed.title,
+        company: seed.company,
+        location: seed.location,
+        description: 'description',
+        createdTimestamp: seed.discoveredAt,
+        updatedTimestamp: seed.discoveredAt,
+      })
+      .returning({ id: schema.jobs.id })
+      .all();
+    const row = rows[0];
+    if (row === undefined) throw new Error('insertJob: no row returned');
+    return row.id;
+  }
+
+  beforeAll(async () => {
+    app = Fastify();
+    home = mkdtempSync(join(tmpdir(), 'jobhunter-jobs-list-'));
+    const databasePath = join(home, 'jobhunter.sqlite');
+    const setup = createDatabaseConnection(databasePath);
+    try {
+      runMigrations(setup, { migrationsFolder: resolveRepoRootForMigrations() });
+      const repositories = createRepositories(setup);
+      await ensureDefaultFilterConfig(repositories);
+      const config = await repositories.filterConfigurations.findActive();
+      if (config === null) throw new Error('no active filter configuration');
+
+      const seeds = [
+        {
+          sourceJobId: '5100000001',
+          title: 'Senior Engineer',
+          company: 'Acme',
+          location: 'Rotterdam',
+          discoveredAt: '2026-08-01T09:00:00.000Z',
+        },
+        {
+          sourceJobId: '5100000002',
+          title: 'Platform Engineer',
+          company: 'Beta',
+          location: 'Berlin',
+          discoveredAt: '2026-08-02T09:00:00.000Z',
+        },
+        {
+          sourceJobId: '5100000003',
+          title: 'Data Analyst',
+          company: 'Gamma',
+          location: 'Madrid',
+          discoveredAt: '2026-08-03T09:00:00.000Z',
+        },
+      ];
+      for (const seed of seeds) {
+        const jobId = insertJob(repositories, seed);
+        await repositories.filterResults.activateResult({
+          jobId,
+          filterConfigVersionId: config.id,
+          filterConfigHash: config.contentHash,
+          filterImplementationVersion: FILTER_IMPLEMENTATION_VERSION,
+          fingerprint: `fp-${jobId}`,
+          timestamp: seed.discoveredAt,
+          overallOutcome: 'accepted',
+          rulesEvaluated: [],
+          rulesPassed: [],
+          rulesFailed: [],
+          rejectionReasons: [],
+        });
+        acceptedJobIds.push(jobId);
+      }
+
+      hiddenJobId = acceptedJobIds[0] ?? 0;
+      repositories.db
+        .insert(schema.jobDecisions)
+        .values({
+          jobId: hiddenJobId,
+          status: 'hidden',
+          note: null,
+          seenAt: '2026-08-04T09:00:00.000Z',
+          createdAt: '2026-08-04T09:00:00.000Z',
+          updatedAt: '2026-08-04T09:00:00.000Z',
+        })
+        .run();
+    } finally {
+      setup.close();
+    }
+    // The bare Fastify app gets the same error handler `buildServer` installs,
+    // so thrown typed errors map to their documented HTTP statuses.
+    app.setErrorHandler((error, _req, reply) => {
+      reply.status(statusFor(error)).send(envelopeFor(error));
+    });
+    await registerJobsRoutes(app, {
+      jobsDbOpener: async () => createDatabaseConnection(databasePath),
+      rootLogger: pino({ level: 'silent' }),
+    });
+  });
+
+  afterAll(async () => {
+    await app.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('answers the accepted view by default and hides the hidden jobs', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs' });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as { state: string; total: number };
+    expect(body.state).toBe('accepted');
+    expect(body.total).toBe(2);
+  });
+
+  it('answers the offset and the total for a page', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs?state=all&limit=1&page=2' });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as {
+      limit: number;
+      offset: number;
+      total: number;
+      returned: number;
+    };
+    expect(body.limit).toBe(1);
+    expect(body.offset).toBe(1);
+    expect(body.total).toBe(2);
+    expect(body.returned).toBe(1);
+  });
+
+  it('filters by the search query', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs?state=all&q=platform' });
+    const body = res.json() as { jobs: { title: string }[] };
+    expect(body.jobs).toHaveLength(1);
+    expect(body.jobs[0]?.title).toBe('Platform Engineer');
+  });
+
+  it('orders by company when asked', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs?state=all&sort=company' });
+    const body = res.json() as { jobs: { company: string }[] };
+    expect(body.jobs.map((job) => job.company)).toEqual(['Beta', 'Gamma']);
+  });
+
+  it('answers the hidden jobs for the hidden triage filter', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs?state=all&triage=hidden' });
+    const body = res.json() as { total: number; jobs: { id: string }[] };
+    expect(body.total).toBe(1);
+    expect(body.jobs[0]?.id).toBe(`job_${hiddenJobId}`);
+  });
+
+  it.each([
+    ['a page below the first', '/api/jobs?page=0', 'jobs_list_invalid_page'],
+    ['a page that is not a number', '/api/jobs?page=abc', 'jobs_list_invalid_page'],
+    ['an unknown state', '/api/jobs?state=sideways', 'jobs_list_invalid_state'],
+    ['an unknown sort', '/api/jobs?sort=sideways', 'jobs_list_invalid_sort'],
+    ['an unknown triage filter', '/api/jobs?triage=maybe', 'jobs_list_invalid_triage'],
+  ])('answers 400 for %s', async (_label, url, code) => {
+    const res = await app.inject({ method: 'GET', url });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe(code);
+  });
+});

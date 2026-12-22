@@ -16,6 +16,7 @@
 import { InspectionValidationError } from '../errors.js';
 import {
   JOB_LIST_SORTS,
+  JOB_LIST_STATES,
   JOB_LIST_TRIAGE_FILTERS,
   MAX_JOB_LIST_QUERY_LENGTH,
   type JobListDecision,
@@ -49,6 +50,7 @@ const DEFAULT_LIMIT = 50;
 interface ValidatedListInput {
   readonly state: JobListState;
   readonly limit: number;
+  readonly page: number;
   readonly offset: number;
   readonly minScore: number | null;
   readonly company: string | null;
@@ -67,7 +69,7 @@ export interface JobsListServiceOptions {
 export interface JobsListInput {
   readonly state: JobListState;
   readonly limit?: number;
-  readonly offset?: number;
+  readonly page?: number;
   readonly minScore?: number;
   readonly company?: string;
   readonly location?: string;
@@ -202,6 +204,16 @@ export class JobsListService {
  * surface (`jobs_list_invalid_limit`, `jobs_list_invalid_min_score`).
  */
 function validateInput(input: JobsListInput): ValidatedListInput {
+  // `state` — one of the documented states. A request that names a state
+  // that does not exist must fail loudly instead of falling through to "all".
+  if (!JOB_LIST_STATES.includes(input.state)) {
+    throw new InspectionValidationError(
+      'jobs_list_invalid_state',
+      `state must be one of ${JOB_LIST_STATES.join(', ')} (received ${input.state}).`,
+      { state: input.state },
+    );
+  }
+
   // `limit` — positive integer, default 50.
   let limit = DEFAULT_LIMIT;
   if (input.limit !== undefined) {
@@ -248,18 +260,20 @@ function validateInput(input: JobsListInput): ValidatedListInput {
   const company = input.company === undefined ? null : input.company.toLowerCase();
   const location = input.location === undefined ? null : input.location.toLowerCase();
 
-  // `offset` — non-negative integer, default 0.
-  let offset = 0;
-  if (input.offset !== undefined) {
-    if (!Number.isInteger(input.offset) || input.offset < 0) {
+  // `page` — 1-based page number, default 1. The offset is derived here so
+  // the default limit and the page size can never disagree.
+  let page = 1;
+  if (input.page !== undefined) {
+    if (!Number.isInteger(input.page) || input.page < 1) {
       throw new InspectionValidationError(
-        'jobs_list_invalid_offset',
-        `offset must be a non-negative integer (received ${input.offset}).`,
-        { offset: input.offset },
+        'jobs_list_invalid_page',
+        `page must be a positive integer (received ${input.page}).`,
+        { page: input.page },
       );
     }
-    offset = input.offset;
+    page = input.page;
   }
+  const offset = (page - 1) * limit;
 
   // `sort` — one of the documented orderings, default `newest`.
   let sort: JobListSort = 'newest';
@@ -310,6 +324,7 @@ function validateInput(input: JobsListInput): ValidatedListInput {
   return {
     state: input.state,
     limit,
+    page,
     offset,
     minScore,
     company,

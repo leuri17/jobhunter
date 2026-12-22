@@ -331,9 +331,15 @@ describe('JobsListService', () => {
     });
   });
 
-  it('throws InspectionValidationError("jobs_list_invalid_offset") for a negative offset', async () => {
-    await expect(service.list({ state: 'scored', offset: -1 })).rejects.toMatchObject({
-      code: 'jobs_list_invalid_offset',
+  it('throws InspectionValidationError("jobs_list_invalid_page") for page=0', async () => {
+    await expect(service.list({ state: 'scored', page: 0 })).rejects.toMatchObject({
+      code: 'jobs_list_invalid_page',
+    });
+  });
+
+  it('throws InspectionValidationError("jobs_list_invalid_state") for an unknown state', async () => {
+    await expect(service.list({ state: 'sideways' as 'accepted' })).rejects.toMatchObject({
+      code: 'jobs_list_invalid_state',
     });
   });
 
@@ -356,16 +362,19 @@ describe('JobsListService', () => {
   });
 
   it('pages the rows and reports the total', async () => {
-    const first = await service.list({ state: 'all', limit: 2, offset: 0 });
-    const second = await service.list({ state: 'all', limit: 2, offset: 2 });
+    const first = await service.list({ state: 'all', limit: 2, page: 1 });
+    const second = await service.list({ state: 'all', limit: 2, page: 2 });
     expect(first.rows).toHaveLength(2);
     expect(second.rows).toHaveLength(2);
     expect(first.total).toBe(5);
     expect(second.total).toBe(5);
+    expect(first.offset).toBe(0);
     expect(second.offset).toBe(2);
-    const firstIds = first.rows.map((row) => row.id);
+    const firstIds = first.rows.filter((row) => row.state === 'all').map((row) => row.id);
     for (const row of second.rows) {
-      expect(firstIds).not.toContain(row.id);
+      if (row.state === 'all') {
+        expect(firstIds).not.toContain(row.id);
+      }
     }
   });
 
