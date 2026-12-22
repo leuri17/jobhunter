@@ -35,8 +35,9 @@ interface SeedJob {
   readonly location: string;
   readonly discoveredAt: string;
   readonly extractionStatus?: 'complete' | 'partial';
-  readonly filterOutcome?: 'accepted' | 'rejected';
+  readonly filterOutcome?: 'accepted' | 'rejected' | 'error';
   readonly score?: number;
+  readonly scoreFailed?: boolean;
   readonly decisionStatus?: 'saved' | 'applied' | 'hidden';
   readonly seenAt?: string;
 }
@@ -70,7 +71,10 @@ describe('JobRepository.listPage', () => {
     return row.id;
   }
 
-  function insertFilterResult(jobId: number, outcome: 'accepted' | 'rejected'): void {
+  function insertFilterResult(
+    jobId: number,
+    outcome: 'accepted' | 'rejected' | 'error',
+  ): void {
     connection.db
       .insert(filterResults)
       .values({
@@ -90,7 +94,7 @@ describe('JobRepository.listPage', () => {
       .run();
   }
 
-  function insertScoreResult(jobId: number, overallScore: number): void {
+  function insertScoreResult(jobId: number, overallScore: number, success = true): void {
     connection.db
       .insert(scoreResults)
       .values({
@@ -104,7 +108,7 @@ describe('JobRepository.listPage', () => {
         scorerImplementationVersion: '1',
         categoryScoresJson: '[]',
         overallScore,
-        success: true,
+        success,
         active: true,
       })
       .run();
@@ -211,6 +215,24 @@ describe('JobRepository.listPage', () => {
         discoveredAt: '2026-08-06T09:00:00.000Z',
         extractionStatus: 'partial',
       },
+      {
+        sourceJobId: '1007',
+        title: 'Filter Error Engineer',
+        company: 'Error Co',
+        location: 'Oslo',
+        discoveredAt: '2026-08-07T09:00:00.000Z',
+        filterOutcome: 'error',
+      },
+      {
+        sourceJobId: '1008',
+        title: 'Scoring Error Engineer',
+        company: 'Score Co',
+        location: 'Oslo',
+        discoveredAt: '2026-08-08T09:00:00.000Z',
+        filterOutcome: 'accepted',
+        score: 0,
+        scoreFailed: true,
+      },
     ];
 
     const ids: Record<string, number> = {};
@@ -218,7 +240,7 @@ describe('JobRepository.listPage', () => {
       const jobId = insertJob(seed);
       ids[seed.sourceJobId] = jobId;
       if (seed.filterOutcome !== undefined) insertFilterResult(jobId, seed.filterOutcome);
-      if (seed.score !== undefined) insertScoreResult(jobId, seed.score);
+      if (seed.score !== undefined) insertScoreResult(jobId, seed.score, seed.scoreFailed !== true);
     }
     jobIds = ids;
   });
@@ -232,9 +254,9 @@ describe('JobRepository.listPage', () => {
     const first = await page({ state: 'all', limit: 2, offset: 0 });
     const second = await page({ state: 'all', limit: 2, offset: 2 });
 
-    expect(first.total).toBe(6);
-    expect(first.rows.map((row) => row.sourceJobId)).toEqual(['1006', '1005']);
-    expect(second.rows.map((row) => row.sourceJobId)).toEqual(['1004', '1003']);
+    expect(first.total).toBe(8);
+    expect(first.rows.map((row) => row.sourceJobId)).toEqual(['1008', '1007']);
+    expect(second.rows.map((row) => row.sourceJobId)).toEqual(['1006', '1005']);
     expect(
       first.rows
         .map((row) => row.sourceJobId)
@@ -251,6 +273,8 @@ describe('JobRepository.listPage', () => {
       '1004',
       '1005',
       '1006',
+      '1007',
+      '1008',
     ]);
   });
 
@@ -258,11 +282,13 @@ describe('JobRepository.listPage', () => {
     const result = await page({ state: 'all', sort: 'company' });
     expect(result.rows.map((row) => row.sourceJobId)).toEqual([
       '1002',
+      '1007',
       '1001',
       '1004',
       '1003',
       '1005',
       '1006',
+      '1008',
     ]);
   });
 
@@ -275,12 +301,21 @@ describe('JobRepository.listPage', () => {
       '1003',
       '1005',
       '1006',
+      '1007',
+      '1008',
     ]);
   });
 
   it('filters by a query over title, company and location', async () => {
     const result = await page({ state: 'all', query: 'engineer' });
-    expect(result.rows.map((row) => row.sourceJobId)).toEqual(['1006', '1004', '1002', '1001']);
+    expect(result.rows.map((row) => row.sourceJobId)).toEqual([
+      '1008',
+      '1007',
+      '1006',
+      '1004',
+      '1002',
+      '1001',
+    ]);
 
     const byCompany = await page({ state: 'all', query: 'acme' });
     expect(byCompany.rows.map((row) => row.sourceJobId)).toEqual(['1002']);
@@ -291,6 +326,7 @@ describe('JobRepository.listPage', () => {
 
   it('keeps the documented per-state semantics', async () => {
     expect((await page({ state: 'accepted' })).rows.map((r) => r.sourceJobId)).toEqual([
+      '1008',
       '1005',
       '1004',
       '1002',
@@ -302,10 +338,40 @@ describe('JobRepository.listPage', () => {
       '1001',
     ]);
     expect((await page({ state: 'unscored' })).rows.map((r) => r.sourceJobId)).toEqual([
+      '1008',
       '1005',
       '1002',
     ]);
     expect((await page({ state: 'partial' })).rows.map((r) => r.sourceJobId)).toEqual(['1006']);
+  });
+
+  it('lists the jobs whose filters errored and the jobs whose scoring failed', async () => {
+    const filterErrors = await page({ state: 'filter-errors' });
+    expect(filterErrors.rows.map((row) => row.sourceJobId)).toEqual(['1007']);
+
+    const scoringErrors = await page({ state: 'scoring-errors' });
+    expect(scoringErrors.rows.map((row) => row.sourceJobId)).toEqual(['1008']);
+  });
+
+  it('counts the rows the filters match, not the rows the page shows', async () => {
+    const result = await page({ state: 'all', query: 'engineer', limit: 2 });
+    expect(result.rows).toHaveLength(2);
+    expect(result.total).toBe(6);
+  });
+
+  it('filters by the triage status the user chose', async () => {
+    insertDecision(jobIds['1001'] ?? 0, 'saved');
+    insertDecision(jobIds['1002'] ?? 0, 'applied');
+    insertDecision(jobIds['1003'] ?? 0, 'hidden');
+
+    const saved = await page({ state: 'all', triage: 'saved' });
+    expect(saved.rows.map((row) => row.sourceJobId)).toEqual(['1001']);
+
+    const applied = await page({ state: 'all', triage: 'applied' });
+    expect(applied.rows.map((row) => row.sourceJobId)).toEqual(['1002']);
+
+    const hidden = await page({ state: 'all', triage: 'hidden' });
+    expect(hidden.rows.map((row) => row.sourceJobId)).toEqual(['1003']);
   });
 
   it('filters by the minimum score', async () => {

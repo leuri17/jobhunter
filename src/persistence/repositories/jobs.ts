@@ -43,6 +43,14 @@ const activeScore = alias(scoreResults, 'active_score');
 const successfulScoreExpression = sql`CASE WHEN ${activeScore.success} = 1 THEN ${activeScore.overallScore} END`;
 
 /**
+ * Escape the wildcards of a `LIKE` pattern, so a search for "50%" looks for
+ * that text instead of matching every row.
+ */
+function escapeLikeWildcards(value: string): string {
+  return value.replace(/[\\%_]/g, (match) => `\\${match}`);
+}
+
+/**
  * The triage filter:
  * - no filter: every job except the hidden ones;
  * - `saved` / `applied` / `hidden`: exactly those jobs;
@@ -657,10 +665,13 @@ export class JobRepository {
     if (statePredicate !== undefined) conditions.push(statePredicate);
     this.pushTextRefinements(conditions, filter);
     if (filter.query !== undefined && filter.query.length > 0) {
+      // The wildcards are escaped, so a search for "50%" looks for that text
+      // instead of matching everything.
+      const pattern = `%${escapeLikeWildcards(filter.query)}%`;
       const queryPredicate = or(
-        like(jobs.title, `%${filter.query}%`),
-        like(jobs.company, `%${filter.query}%`),
-        like(jobs.location, `%${filter.query}%`),
+        sql`${jobs.title} LIKE ${pattern} ESCAPE '\\'`,
+        sql`${jobs.company} LIKE ${pattern} ESCAPE '\\'`,
+        sql`${jobs.location} LIKE ${pattern} ESCAPE '\\'`,
       );
       if (queryPredicate !== undefined) conditions.push(queryPredicate);
     }
@@ -675,37 +686,41 @@ export class JobRepository {
 
     const where = conditions.length === 0 ? undefined : and(...conditions);
 
-    const rows = this.ctx.db
-      .select({ job: jobs })
-      .from(jobs)
-      .leftJoin(
-        filterResults,
-        and(eq(filterResults.jobId, jobs.id), eq(filterResults.active, true)),
-      )
-      .leftJoin(activeScore, and(eq(activeScore.jobId, jobs.id), eq(activeScore.active, true)))
-      .leftJoin(jobDecisions, eq(jobDecisions.jobId, jobs.id))
-      .where(where)
-      .orderBy(...this.orderByFor(filter.sort))
-      .limit(filter.limit)
-      .offset(filter.offset)
-      .all();
+    // The rows and the count are read in one transaction, so the page and the
+    // total it reports always describe the same snapshot.
+    return this.ctx.db.transaction((tx) => {
+      const rows = tx
+        .select({ job: jobs })
+        .from(jobs)
+        .leftJoin(
+          filterResults,
+          and(eq(filterResults.jobId, jobs.id), eq(filterResults.active, true)),
+        )
+        .leftJoin(activeScore, and(eq(activeScore.jobId, jobs.id), eq(activeScore.active, true)))
+        .leftJoin(jobDecisions, eq(jobDecisions.jobId, jobs.id))
+        .where(where)
+        .orderBy(...this.orderByFor(filter.sort))
+        .limit(filter.limit)
+        .offset(filter.offset)
+        .all();
 
-    const countRows = this.ctx.db
-      .select({ n: count() })
-      .from(jobs)
-      .leftJoin(
-        filterResults,
-        and(eq(filterResults.jobId, jobs.id), eq(filterResults.active, true)),
-      )
-      .leftJoin(activeScore, and(eq(activeScore.jobId, jobs.id), eq(activeScore.active, true)))
-      .leftJoin(jobDecisions, eq(jobDecisions.jobId, jobs.id))
-      .where(where)
-      .all();
+      const countRows = tx
+        .select({ n: count() })
+        .from(jobs)
+        .leftJoin(
+          filterResults,
+          and(eq(filterResults.jobId, jobs.id), eq(filterResults.active, true)),
+        )
+        .leftJoin(activeScore, and(eq(activeScore.jobId, jobs.id), eq(activeScore.active, true)))
+        .leftJoin(jobDecisions, eq(jobDecisions.jobId, jobs.id))
+        .where(where)
+        .all();
 
-    return {
-      rows: rows.map((row) => jobRowFromRecord(row.job)),
-      total: countRows[0]?.n ?? 0,
-    };
+      return {
+        rows: rows.map((row) => jobRowFromRecord(row.job)),
+        total: countRows[0]?.n ?? 0,
+      };
+    });
   }
 
   /**

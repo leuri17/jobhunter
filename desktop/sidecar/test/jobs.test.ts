@@ -667,6 +667,14 @@ describe('GET /api/jobs query parameters (#365)', () => {
     expect(body.jobs.map((job) => job.company)).toEqual(['Beta', 'Gamma']);
   });
 
+  it('answers an empty list for a run that has no jobs', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs?state=all&run=run_999' });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as { total: number; jobs: unknown[] };
+    expect(body.total).toBe(0);
+    expect(body.jobs).toEqual([]);
+  });
+
   it('answers the hidden jobs for the hidden triage filter', async () => {
     const res = await app.inject({ method: 'GET', url: '/api/jobs?state=all&triage=hidden' });
     const body = res.json() as { total: number; jobs: { id: string }[] };
