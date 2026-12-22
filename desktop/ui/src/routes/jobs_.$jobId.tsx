@@ -1,8 +1,15 @@
-import { createFileRoute, Link } from '@tanstack/react-router';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { useCallback } from 'react';
 import {
   JobsSearchSchema,
   buildJobsSearch,
+  withSearchDefaults,
 } from '@/components/shared/features/jobs/jobs-search-schema';
+import { jobsListSession } from '@/components/shared/features/jobs/jobs-list-session';
+import {
+  JobDetailPage,
+  JobDetailSkeleton,
+} from '@/components/shared/features/jobs/job-detail-page';
 
 /**
  * The job detail route. It validates the **same** search schema as `/jobs`,
@@ -16,17 +23,31 @@ import {
 export const Route = createFileRoute('/jobs_/$jobId')({
   validateSearch: (search) => buildJobsSearch(JobsSearchSchema.parse(search)),
   component: JobDetailRoute,
+  pendingComponent: JobDetailSkeleton,
 });
 
 function JobDetailRoute() {
   const { jobId } = Route.useParams();
+  const search = withSearchDefaults(Route.useSearch());
+  const navigate = useNavigate();
 
-  return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">{jobId}</h1>
-      <Link to="/jobs" className="text-sm underline">
-        Back to jobs
-      </Link>
-    </div>
+  const openJob = useCallback(
+    (nextJobId: string) => {
+      jobsListSession.returnFocusJobId = nextJobId;
+      void navigate({
+        to: '/jobs/$jobId',
+        params: { jobId: nextJobId },
+        search: buildJobsSearch(search),
+      });
+    },
+    [navigate, search],
   );
+
+  const back = useCallback(() => {
+    // Returning to the list focuses the row this page is showing (§6.6).
+    jobsListSession.returnFocusJobId = jobId;
+    void navigate({ to: '/jobs', search: buildJobsSearch(search) });
+  }, [jobId, navigate, search]);
+
+  return <JobDetailPage jobId={jobId} search={search} onOpenJob={openJob} onBack={back} />;
 }

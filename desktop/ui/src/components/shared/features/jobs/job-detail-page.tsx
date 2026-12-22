@@ -1,0 +1,234 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { api } from '@/lib/api';
+import { ACTION_GUIDANCE } from '@/lib/error-surfaces';
+import { Alert, AlertAction, AlertDescription, AlertTitle } from '@/components/ui/alert';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { ApiErrorDialog } from '@/components/shared/ui/api-error-dialog';
+import { EmptyState } from '@/components/shared/ui/list-states';
+import type { TriageStatus } from '@/lib/types';
+import { JobDetailHeader } from './job-detail-header';
+import { JobDetailNav } from './job-detail-nav';
+import { JobNotesSection } from './job-notes-section';
+import { JobTriageControls } from './job-triage-controls';
+import { jobsListQueryKey, listJobsParams } from './jobs-list-query';
+import { buildJobsSearch, type JobsSearch } from './jobs-search-schema';
+import { useJobDecision } from './use-job-decision';
+import { useJobDetailKeyboard } from './use-job-detail-keyboard';
+
+export interface JobDetailPageProps {
+  readonly jobId: string;
+  /** The same validated search `/jobs` uses — this is what scopes prev/next. */
+  readonly search: JobsSearch;
+  readonly onOpenJob: (jobId: string) => void;
+  readonly onBack: () => void;
+}
+
+/** The two codes `JobsShowService` throws for a job that is not in the library. */
+const NOT_FOUND_CODES: ReadonlySet<string> = new Set([
+  'jobs_show_not_found',
+  'jobs_show_invalid_identifier',
+]);
+
+function isNotFound(code: string): boolean {
+  return NOT_FOUND_CODES.has(code);
+}
+
+export function JobDetailSkeleton() {
+  return (
+    <div className="flex flex-col gap-6">
+      <div data-testid="detail-header-skeleton" className="flex flex-col gap-3">
+        <Skeleton className="h-8 w-2/3" />
+        <Skeleton className="h-4 w-1/2" />
+        <Skeleton className="h-9 w-64" />
+      </div>
+      {Array.from({ length: 3 }, (_, index) => (
+        <div key={index} data-testid="detail-section-skeleton" className="flex flex-col gap-2">
+          <Skeleton className="h-6 w-48" />
+          <Skeleton className="h-24 w-full" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The job detail page. The reading order is fixed and score-independent: what
+ * the job is, what the user decided about it, then everything below. A missing
+ * score is a normal state — the score section simply does not exist.
+ */
+export function JobDetailPage({ jobId, search, onOpenJob, onBack }: JobDetailPageProps) {
+  const queryClient = useQueryClient();
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const markedSeenRef = useRef<string | null>(null);
+  const lastWriteRef = useRef<(() => Promise<boolean>) | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+
+  const { setStatus, setNote, markSeen, pending, error, clearError, undo, canUndo } =
+    useJobDecision();
+
+  const detail = useQuery({
+    queryKey: ['job', jobId],
+    queryFn: () => api.getJob(jobId),
+  });
+
+  const list = useQuery({
+    queryKey: jobsListQueryKey(search),
+    queryFn: () => api.listJobs(listJobsParams(search)),
+    enabled: search.state !== 'failed',
+  });
+
+  const payload = detail.data;
+
+  // Fire-and-forget: reading a job must never wait on this, and a failure is
+  // silent. The cached list page is invalidated without a refetch, so the "New"
+  // badge clears when the user returns to `/jobs` while prev/next here keeps
+  // the result set it already has.
+  useEffect(() => {
+    if (markedSeenRef.current === jobId) return;
+    markedSeenRef.current = jobId;
+    void markSeen(jobId).then((ok) => {
+      if (!ok) return;
+      void queryClient.invalidateQueries({ queryKey: ['jobs'], refetchType: 'none' });
+    });
+  }, [jobId, markSeen, queryClient]);
+
+  const rowIds = useMemo(
+    () => (list.data?.jobs ?? []).flatMap((row) => (row.state === 'failed' ? [] : [row.id])),
+    [list.data],
+  );
+
+  const applyStatus = useCallback(
+    (status: TriageStatus | null) => {
+      if (payload === undefined) return;
+      const write = () => setStatus(payload.id, status);
+      lastWriteRef.current = write;
+      void write().then((ok) => {
+        if (!ok) return;
+        const label = status === null ? 'Decision cleared' : `Marked as ${status}`;
+        setAnnouncement(status === 'hidden' ? `${label}. Undo available — press u.` : label);
+      });
+    },
+    [payload, setStatus],
+  );
+
+  const saveNote = useCallback(
+    (note: string | null) => {
+      if (payload === undefined) return;
+      const write = () => setNote(payload.id, note);
+      lastWriteRef.current = write;
+      void write().then((ok) => {
+        if (ok) setAnnouncement('Note saved');
+      });
+    },
+    [payload, setNote],
+  );
+
+  const retryLastWrite = useCallback(() => {
+    void lastWriteRef.current?.();
+  }, []);
+
+  const openNeighbour = useCallback(
+    (direction: 'previous' | 'next') => {
+      const index = rowIds.indexOf(payload?.id ?? jobId);
+      const target = direction === 'previous' ? rowIds[index - 1] : rowIds[index + 1];
+      if (index !== -1 && target !== undefined) onOpenJob(target);
+    },
+    [jobId, onOpenJob, payload?.id, rowIds],
+  );
+
+  useJobDetailKeyboard({
+    onPrevious: () => openNeighbour('previous'),
+    onNext: () => openNeighbour('next'),
+    onSetStatus: applyStatus,
+    onBack,
+    ...(canUndo ? { onUndo: () => void undo() } : {}),
+  });
+
+  useEffect(() => {
+    headingRef.current?.focus();
+  }, [payload?.id]);
+
+  if (detail.isPending) return <JobDetailSkeleton />;
+
+  if (detail.isError) {
+    const code = 'code' in detail.error ? String(detail.error.code) : '';
+    if (isNotFound(code)) {
+      return (
+        <EmptyState
+          title="This job isn't in your library"
+          description="The link points at a job JobHunter has no record of."
+          actions={
+            <Link to="/jobs" search={buildJobsSearch(search)} className="text-sm underline">
+              Back to jobs
+            </Link>
+          }
+        />
+      );
+    }
+    return (
+      <Alert variant="destructive">
+        <AlertTitle>Couldn't load this job</AlertTitle>
+        <AlertDescription>
+          The job's details didn't load, so JobHunter can't show this page.
+        </AlertDescription>
+        <AlertAction>
+          <Button variant="outline" size="sm" onClick={() => void detail.refetch()}>
+            Try again
+          </Button>
+        </AlertAction>
+      </Alert>
+    );
+  }
+
+  if (payload === undefined) return <JobDetailSkeleton />;
+
+  return (
+    <div className="flex flex-col gap-6">
+      <JobDetailHeader payload={payload} headingRef={headingRef} />
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <JobTriageControls
+          status={payload.decision.status}
+          pending={pending}
+          onSetStatus={applyStatus}
+        />
+        <JobDetailNav
+          currentId={payload.id}
+          rowIds={rowIds}
+          offset={list.data?.offset ?? 0}
+          total={list.data?.total ?? 0}
+          onOpenJob={onOpenJob}
+          onBack={onBack}
+        />
+      </div>
+
+      <JobNotesSection
+        note={payload.decision.note}
+        updatedAt={payload.decision.updatedAt}
+        pending={pending}
+        onSave={saveNote}
+      />
+
+      <p data-testid="job-detail-shortcuts" className="text-xs text-muted-foreground">
+        {`j/k move · s save · a applied · h hide · c clear · Esc back to list${
+          canUndo ? ' · u undo' : ''
+        }`}
+      </p>
+
+      <p role="status" data-testid="job-detail-live-region" className="sr-only">
+        {announcement}
+      </p>
+
+      <ApiErrorDialog
+        error={error}
+        title="Couldn't save your decision"
+        guidance={ACTION_GUIDANCE.jobsTriage}
+        onDismiss={clearError}
+        onAction={retryLastWrite}
+      />
+    </div>
+  );
+}
