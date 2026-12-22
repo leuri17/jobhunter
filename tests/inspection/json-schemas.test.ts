@@ -111,6 +111,7 @@ const ROW_BY_STATE = {
     score: null,
     displayScore: null,
     decision: DECISION,
+    firstDiscoveredAt: TS,
     lastAttemptAt: null,
   },
   partial: {
