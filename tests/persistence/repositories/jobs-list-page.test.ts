@@ -71,10 +71,7 @@ describe('JobRepository.listPage', () => {
     return row.id;
   }
 
-  function insertFilterResult(
-    jobId: number,
-    outcome: 'accepted' | 'rejected' | 'error',
-  ): void {
+  function insertFilterResult(jobId: number, outcome: 'accepted' | 'rejected' | 'error'): void {
     connection.db
       .insert(filterResults)
       .values({
