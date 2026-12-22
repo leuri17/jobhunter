@@ -34,6 +34,10 @@ export interface BuildReevaluationPlanInput {
   readonly scoreEntries: readonly ReevaluationPlanEntry[];
   readonly skipped: readonly ReevaluationSkippedEntry[];
   readonly scoringPlan: ScoringPlan | null;
+  readonly jobScoring: {
+    readonly model: string;
+    readonly reasoningEffort: string;
+  };
   readonly scoringDeclinedByUser: boolean;
 }
 
@@ -83,6 +87,7 @@ export function buildReevaluationPlan(input: BuildReevaluationPlanInput): Reeval
     jobsToScore: input.scoreEntries,
     skipped: input.skipped,
     scoringPlan: input.scoringPlan,
+    jobScoring: input.jobScoring,
     totals: {
       filtersRerun,
       scoresRerun,

@@ -165,6 +165,7 @@ export const REEVALUATION_JSON_SCHEMA = z
     jobsToScore: z.array(ReevaluationPlanEntryJsonSchema),
     skipped: z.array(ReevaluationSkippedEntryJsonSchema),
     scoringPlan: ScoringPlanJsonSchema.nullable(),
+    jobScoring: z.object({ model: z.string(), reasoningEffort: z.string() }).strict(),
     totals: ReevaluationTotalsJsonSchema,
   })
   .strict();
