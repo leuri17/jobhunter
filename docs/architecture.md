@@ -212,6 +212,47 @@ counting distinct jobs) and `POST /api/jobs/:id/seen` over
 `JobDecisionService` (`src/triage/`). None of it touches the pipeline, the
 filters or scoring, and no route resolves an AI provider.
 
+## The Jobs page
+
+`/jobs` is a triage list that works with zero scores: the accepted jobs by
+default, newest first. Everything the view shows lives in the URL, so a
+reload, a shared link or the back button restore the same view.
+
+| Parameter | Values | Default |
+|---|---|---|
+| `state` | `accepted` · `rejected` · `all` · `scored` · `unscored` (Jobs tab); `partial` · `filter-errors` · `scoring-errors` (Problems tab); `failed` renders an explanation with a link to `/runs` | `accepted` |
+| `q` | trimmed text, at most 120 characters — `LIKE` over title, company and location | absent |
+| `sort` | `newest` · `oldest` · `score` · `company` | `newest` |
+| `page` | integer ≥ 1, reset to 1 by every other change | `1` |
+| `run` | `run_<int>`, rendered as a removable chip | absent |
+| `triage` | `saved` · `applied` · `hidden` · `new`; absent means everything except hidden | absent |
+| `minScore` | 0–100, only in the `scored` view | absent |
+
+An invalid value falls back to its default instead of failing, and the
+untouched view stays a clean `/jobs`: the route's validator returns only what
+differs from the defaults, because the router writes a validated search back
+into the URL on every transition.
+
+`GET /api/jobs` answers `offset` and `total` alongside the rows. Ordering,
+filtering, `LIMIT`/`OFFSET` and the count all run inside one SQL transaction,
+and every `LIKE` pattern escapes `%` and `_`. Each job-shaped row carries the
+triage decision, one score shape (`score: number | null` plus `displayScore`)
+and the extraction status.
+
+No part of the page needs a score: where a score is missing, nothing renders
+— except in the score column of the `scored` and `all` views, where "Not
+scored" is real information.
+
+Keyboard triage works anywhere on the page and stands down while a field, a
+select popup or a dialog has focus: `j`/`k` and the arrows move the focused
+row, `Home`/`End` jump to its ends, `Enter` opens it, `x` selects it,
+`s`/`a`/`h` set saved/applied/hidden, `c` clears the decision, `/` focuses
+the search box and `Esc` clears the selection. A triage write announces
+itself only once it has landed; a failure opens the `ApiErrorDialog` with a
+retry, and a failed bulk write keeps the selection. Opening a job marks it
+seen and invalidates the list without a refetch, so the "New" badge clears
+on the next visit.
+
 ## Configuration
 
 Configuration is persisted in OS-specific JSON (`config.json`). The

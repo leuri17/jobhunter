@@ -84,9 +84,13 @@ no_pending_confirmation` when nothing is pending). An unanswered gate
   with auto-confirming prompts; `profileEditHandler` returns `501
 edit_via_http_not_supported` (interactive TUI prompts are out-of-band
   for an HTTP sidecar).
-- **Jobs**: `jobsListHandler` (`GET /api/jobs`) parses filters
-  (`state`, `limit`, `minScore`, `company`, `location`, `run` with
-  `run_<id>` prefix stripping) into `JobsListService.list`. `jobsShowHandler`
+- **Jobs**: `jobsListHandler` (`GET /api/jobs`) parses the list parameters
+  (`state` defaulting to `accepted`, `limit`, `page` (1-based, mapped to the
+  service's `offset`), `q`, `sort`, `triage`, `minScore`, `company`,
+  `location`, `run` with `run_<id>` prefix stripping) into
+  `JobsListService.list` and answers `offset` and `total` with the rows. A
+  page that is not an integer ≥ 1 is handed to the service as `offset: NaN`,
+  so its own validation answers 400. `jobsShowHandler`
   calls `JobsShowService.show`. `jobsReevaluateHandler` (`POST`) wires
   `ReevaluationService.execute` with `FilterApplyService` + `ScoringService`,
   defaulting `confirmScoring` to `false` so HTTP clients cannot trigger a
