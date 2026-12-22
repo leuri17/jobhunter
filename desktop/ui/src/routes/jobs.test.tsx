@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { ReactNode } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { JobListRow } from '@/lib/types';
@@ -38,10 +38,13 @@ vi.mock('@/lib/api', () => ({
   api: {
     listJobs: vi.fn(),
     getJob: vi.fn(),
+    setJobDecision: vi.fn(),
+    setJobDecisions: vi.fn(),
+    markJobSeen: vi.fn(),
   },
 }));
 
-const { api } = await import('@/lib/api');
+const { api, ApiError } = await import('@/lib/api');
 const { JobsPage } = await import('./jobs');
 
 const DECISION = { status: null, seen: false, hasNote: false } as const;
@@ -100,7 +103,24 @@ beforeEach(() => {
     id: 'job_1',
     title: 'Senior Frontend Engineer',
   } as unknown as GetJobResponse);
+  vi.mocked(api.setJobDecision).mockResolvedValue({
+    schemaVersion: 1,
+    decision: { jobId: 1, status: 'saved', note: null, seenAt: 'now', updatedAt: 'now' },
+  });
+  vi.mocked(api.setJobDecisions).mockResolvedValue({ schemaVersion: 1, updated: 1 });
+  vi.mocked(api.markJobSeen).mockResolvedValue({
+    schemaVersion: 1,
+    decision: { jobId: 1, status: null, note: null, seenAt: 'now', updatedAt: 'now' },
+  });
 });
+
+function createDeferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((res) => {
+    resolve = res;
+  });
+  return { promise, resolve };
+}
 
 afterEach(cleanup);
 
@@ -117,7 +137,7 @@ function renderPage(search: Partial<JobsSearch> = {}) {
       />
     </QueryClientProvider>,
   );
-  return { onNavigate };
+  return { onNavigate, queryClient };
 }
 
 describe('JobsPage', () => {
@@ -240,5 +260,97 @@ describe('JobsPage', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Senior Frontend Engineer' }));
     await waitFor(() => expect(api.getJob).toHaveBeenCalledWith('job_1'));
+  });
+
+  it('marks the job seen and invalidates the list silently when a job is opened', async () => {
+    const { queryClient } = renderPage();
+    const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Senior Frontend Engineer' }));
+
+    await waitFor(() => expect(api.markJobSeen).toHaveBeenCalledWith('job_1'));
+    await waitFor(() =>
+      expect(invalidate).toHaveBeenCalledWith({ queryKey: ['jobs'], refetchType: 'none' }),
+    );
+    expect(screen.queryByTestId('api-error-dialog')).toBeNull();
+  });
+
+  it('decides the focused row with the keyboard and announces it once the write resolves', async () => {
+    renderPage();
+    await screen.findByText('Senior Frontend Engineer');
+
+    fireEvent.keyDown(document.body, { key: 'j' });
+    fireEvent.keyDown(document.body, { key: 's' });
+
+    await waitFor(() =>
+      expect(api.setJobDecision).toHaveBeenCalledWith('job_1', { status: 'saved' }),
+    );
+    await waitFor(() =>
+      expect(screen.getByTestId('jobs-triage-live-region').textContent).toContain(
+        'Saved: Senior Frontend Engineer',
+      ),
+    );
+  });
+
+  it('keeps the selection and offers a retry when a bulk write fails', async () => {
+    vi.mocked(api.setJobDecisions).mockRejectedValue(new ApiError(500, 'internal_error', 'boom'));
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: 'Select Senior Frontend Engineer' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Saved' }));
+
+    expect(await screen.findByTestId('api-error-dialog')).toBeDefined();
+    expect(screen.getByText('1 job selected')).toBeDefined();
+    expect(api.setJobDecisions).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByTestId('api-error-dialog-action'));
+    await waitFor(() => expect(api.setJobDecisions).toHaveBeenCalledTimes(2));
+  });
+
+  it('clears the selection only after the bulk write resolves', async () => {
+    const pending = createDeferred<{ schemaVersion: 1; updated: number }>();
+    vi.mocked(api.setJobDecisions).mockReturnValue(pending.promise);
+    renderPage();
+
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: 'Select Senior Frontend Engineer' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Saved' }));
+
+    expect(screen.getByText('1 job selected')).toBeDefined();
+
+    await act(async () => {
+      pending.resolve({ schemaVersion: 1, updated: 1 });
+      await pending.promise;
+    });
+
+    await waitFor(() => expect(screen.queryByText('1 job selected')).toBeNull());
+  });
+
+  it('drops the selection when the search params change', async () => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+    });
+    const onNavigate = vi.fn();
+    const { rerender } = render(
+      <QueryClientProvider client={queryClient}>
+        <JobsPage search={{ state: 'accepted', sort: 'newest', page: 1 }} onNavigate={onNavigate} />
+      </QueryClientProvider>,
+    );
+
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: 'Select Senior Frontend Engineer' }),
+    );
+    expect(screen.getByText('1 job selected')).toBeDefined();
+
+    rerender(
+      <QueryClientProvider client={queryClient}>
+        <JobsPage search={{ state: 'rejected', sort: 'newest', page: 1 }} onNavigate={onNavigate} />
+      </QueryClientProvider>,
+    );
+
+    await waitFor(() => expect(screen.queryByText('1 job selected')).toBeNull());
   });
 });

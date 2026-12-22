@@ -42,6 +42,12 @@ export type JobRowViewModel =
 
 type JobShapedRow = Exclude<JobListRow, { state: 'failed' }>;
 
+/** The label a row shows for itself — an untitled job still needs a name. */
+export function rowTitle(row: JobRowViewModel): string {
+  if (row.kind === 'excluded') return 'Discovery error';
+  return row.title.trim() === '' ? 'Untitled job' : row.title;
+}
+
 const FAILED_EXCLUSION =
   'Discovery errors have no job to show — they belong to the run that produced them.';
 

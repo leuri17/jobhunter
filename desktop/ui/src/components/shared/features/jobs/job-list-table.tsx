@@ -19,7 +19,7 @@ import {
 } from '@/components/shared/ui/triage-status-badge';
 import { describeRejectionReason } from '@/components/shared/features/filters/rejection-reasons';
 import type { JobListDecision } from '@/lib/types';
-import type { JobRowViewModel, JobRowDiagnostic } from './job-row-view-model';
+import { rowTitle, type JobRowDiagnostic, type JobRowViewModel } from './job-row-view-model';
 import type { JobState } from './jobs-search-schema';
 
 const MAX_VISIBLE_REASONS = 3;
@@ -37,11 +37,6 @@ export interface JobListTableProps {
 function triageBadgeState(decision: JobListDecision): TriageBadgeState | null {
   if (decision.status !== null) return decision.status;
   return decision.seen ? null : 'new';
-}
-
-function rowTitle(row: JobRowViewModel): string {
-  if (row.kind === 'excluded') return 'Discovery error';
-  return row.title.trim() === '' ? 'Untitled job' : row.title;
 }
 
 function RejectionReasons({ reasons }: { readonly reasons: readonly string[] }) {
