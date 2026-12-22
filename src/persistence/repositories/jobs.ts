@@ -667,7 +667,9 @@ export class JobRepository {
     if (filter.runId !== undefined) conditions.push(this.runPredicate(filter.runId));
     const triagePredicate = triagePredicateFor(filter.triage);
     if (triagePredicate !== undefined) conditions.push(triagePredicate);
-    if (filter.minScore !== undefined) {
+    // `minScore` only means something for the views that carry a score; the
+    // other states ignore it, as they did before the list was paged.
+    if (filter.minScore !== undefined && (filter.state === 'scored' || filter.state === 'all')) {
       conditions.push(gte(successfulScoreExpression, filter.minScore));
     }
 

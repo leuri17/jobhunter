@@ -36,6 +36,7 @@ interface JobsToolbarProps {
   readonly onQuery: (query: string) => void;
   readonly onSort: (sort: JobSort) => void;
   readonly onTriage: (triage: JobTriageFilter | undefined) => void;
+  readonly onMinScore: (minScore: number | undefined) => void;
   readonly onClearRun: () => void;
 }
 
@@ -50,6 +51,7 @@ export function JobsToolbar({
   onQuery,
   onSort,
   onTriage,
+  onMinScore,
   onClearRun,
 }: JobsToolbarProps) {
   // The search field keeps the raw text while the URL keeps the trimmed
@@ -174,6 +176,24 @@ export function JobsToolbar({
             ))}
           </SelectContent>
         </Select>
+
+        {search.state === 'scored' && (
+          <Input
+            name="job-min-score"
+            type="number"
+            min={0}
+            max={100}
+            inputMode="numeric"
+            value={search.minScore ?? ''}
+            placeholder="Min score"
+            aria-label="Minimum score"
+            className="w-28"
+            onChange={(event) => {
+              const value = event.target.value;
+              onMinScore(value === '' ? undefined : Number(value));
+            }}
+          />
+        )}
 
         {search.run !== undefined && (
           <Badge variant="outline" className="gap-1 text-[11px]">

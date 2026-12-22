@@ -145,7 +145,35 @@ describe('JobsPage', () => {
     expect(api.listJobs).not.toHaveBeenCalled();
   });
 
-  it('shows the empty state when nothing matches', async () => {
+  it('shows the empty state when nothing matches, and knows jobs exist', async () => {
+    vi.mocked(api.listJobs).mockImplementation((params) =>
+      Promise.resolve(
+        params.state === 'all'
+          ? {
+              schemaVersion: 1,
+              state: 'all',
+              limit: 1,
+              offset: 0,
+              total: 3,
+              returned: 1,
+              jobs: [JOB_ROW],
+            }
+          : {
+              schemaVersion: 1,
+              state: 'accepted',
+              limit: 50,
+              offset: 0,
+              total: 0,
+              returned: 0,
+              jobs: [],
+            },
+      ),
+    );
+    renderPage();
+    expect(await screen.findByText('No accepted jobs')).toBeDefined();
+  });
+
+  it('says so when there are no jobs at all', async () => {
     vi.mocked(api.listJobs).mockResolvedValue({
       schemaVersion: 1,
       state: 'accepted',
@@ -156,7 +184,7 @@ describe('JobsPage', () => {
       jobs: [],
     });
     renderPage();
-    expect(await screen.findByText('No accepted jobs')).toBeDefined();
+    expect(await screen.findByText('No jobs yet')).toBeDefined();
   });
 
   it('shows the load failure with a retry', async () => {

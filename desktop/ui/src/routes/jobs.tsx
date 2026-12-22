@@ -81,6 +81,20 @@ export function JobsPage() {
 
   const rows = (jobs.data?.jobs ?? []).map((row) => toJobRowViewModel(row));
   const selection = useJobSelection(rows);
+
+  const hasFilters =
+    resolved.q !== undefined ||
+    resolved.triage !== undefined ||
+    resolved.minScore !== undefined ||
+    resolved.run !== undefined;
+
+  // "No accepted jobs" and "no jobs at all" are different answers, so the
+  // empty view asks how many jobs exist in total.
+  const anyJobs = useQuery({
+    queryKey: ['jobs', 'probe'],
+    queryFn: () => api.listJobs({ state: 'all', limit: 1 }),
+    enabled: rows.length === 0 && !hasFilters && resolved.state !== 'failed',
+  });
   const clearSelection = selection.clear;
 
   useEffect(() => {
@@ -99,6 +113,15 @@ export function JobsPage() {
     if (index === null) return;
     focusRowButton(listRef.current, index);
   }, [selectedId]);
+
+  useEffect(() => {
+    // A page past the end (a stale link, or every job on the last page was
+    // hidden) shows nothing — walk back to the last page that has rows.
+    const totalRows = jobs.data?.total ?? 0;
+    if (totalRows === 0 || rows.length > 0 || resolved.page <= 1) return;
+    const lastPage = Math.max(1, Math.ceil(totalRows / PAGE_SIZE));
+    controls.setPage(lastPage);
+  }, [jobs.data?.total, rows.length, resolved.page, controls]);
 
   // The decision is only announced once the write succeeded — a failed write
   // is reported by the error dialog, not by a success announcement.
@@ -140,6 +163,8 @@ export function JobsPage() {
       if (row === undefined) return;
       lastOpenedIndex.current = index;
       setSelectedId(row.id);
+      // Opening a job is what "seen" means.
+      void decision.markSeen(row.id);
     },
     onToggle: (index) => {
       const row = rows[index];
@@ -197,11 +222,6 @@ export function JobsPage() {
   const total = jobs.data?.total ?? 0;
   const first = total === 0 ? 0 : (resolved.page - 1) * PAGE_SIZE + 1;
   const last = Math.min(resolved.page * PAGE_SIZE, total);
-  const hasFilters =
-    resolved.q !== undefined ||
-    resolved.triage !== undefined ||
-    resolved.minScore !== undefined ||
-    resolved.run !== undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -218,17 +238,26 @@ export function JobsPage() {
         onQuery={controls.setQuery}
         onSort={controls.setSort}
         onTriage={controls.setTriage}
+        onMinScore={controls.setMinScore}
         onClearRun={controls.clearRun}
       />
 
       {rows.length === 0 ? (
         <EmptyState
-          title={emptyTitle(resolved.state, hasFilters)}
-          description={emptyDescription(resolved.state, hasFilters)}
+          title={emptyTitle(resolved.state, hasFilters, anyJobs.data?.total ?? 0)}
+          description={emptyDescription(resolved.state, hasFilters, anyJobs.data?.total ?? 0)}
           action={
             hasFilters ? (
               <Button variant="outline" size="sm" onClick={() => controls.clearFilters()}>
                 Clear filters
+              </Button>
+            ) : resolved.state === 'accepted' && (anyJobs.data?.total ?? 0) > 0 ? (
+              <Button variant="outline" size="sm" render={<Link to="/filters" />}>
+                Review the filters
+              </Button>
+            ) : (anyJobs.data?.total ?? 0) === 0 ? (
+              <Button variant="outline" size="sm" render={<Link to="/pipeline" />}>
+                Start a run
               </Button>
             ) : undefined
           }
@@ -251,6 +280,8 @@ export function JobsPage() {
               if (row === undefined) return;
               lastOpenedIndex.current = index;
               setSelectedId(row.id);
+              // Opening a job is what "seen" means.
+              void decision.markSeen(row.id);
             }}
           />
         </div>
@@ -309,20 +340,26 @@ export function JobsPage() {
   );
 }
 
-function emptyTitle(state: JobState, hasFilters: boolean): string {
+function emptyTitle(state: JobState, hasFilters: boolean, jobCount: number): string {
   if (hasFilters) return 'No jobs match these filters';
+  if (jobCount === 0) return 'No jobs yet';
   if (state === 'accepted') return 'No accepted jobs';
   if (state === 'rejected') return 'No rejected jobs';
+  if (state === 'scored') return 'No scored jobs';
+  if (state === 'unscored') return 'No unscored jobs';
   if (isProblemState(state)) return 'No problems';
   return 'No jobs yet';
 }
 
-function emptyDescription(state: JobState, hasFilters: boolean): string {
+function emptyDescription(state: JobState, hasFilters: boolean, jobCount: number): string {
   if (hasFilters) return 'Nothing in the list matches the search and filters you picked.';
+  if (jobCount === 0) return 'Start a run to collect jobs, then come back here.';
   if (state === 'accepted') {
     return 'Your filters rejected everything so far. Look at the rejected jobs to see why.';
   }
   if (state === 'rejected') return 'Every job so far passed your filters.';
+  if (state === 'scored') return 'None of your jobs has a score.';
+  if (state === 'unscored') return 'Every job has a score.';
   if (isProblemState(state)) {
     return 'Every job was extracted and filtered without errors.';
   }

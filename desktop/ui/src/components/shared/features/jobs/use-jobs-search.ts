@@ -15,6 +15,7 @@ export interface JobsSearchControls {
   readonly setQuery: (query: string) => void;
   readonly setSort: (sort: JobSort) => void;
   readonly setTriage: (triage: JobTriageFilter | undefined) => void;
+  readonly setMinScore: (minScore: number | undefined) => void;
   readonly setPage: (page: number) => void;
   readonly clearFilters: () => void;
   readonly clearRun: () => void;
@@ -42,10 +43,14 @@ export function useJobsSearch(): JobsSearchControls {
   );
 
   return {
-    setState: (state) => apply({ state }),
+    // Changing the view drops the minimum score: it only means something in
+    // the scored view, and a filter the user cannot see would silently
+    // hide jobs.
+    setState: (state) => apply({ state, minScore: undefined }),
     setQuery: (query) => apply({ q: query.trim().length === 0 ? undefined : query }),
     setSort: (sort) => apply({ sort }),
     setTriage: (triage) => apply({ triage }),
+    setMinScore: (minScore) => apply({ minScore }),
     setPage: (page) => apply({ page: Math.max(1, page) }, { keepPage: true }),
     clearFilters: () =>
       apply({ q: undefined, triage: undefined, minScore: undefined, run: undefined }),
