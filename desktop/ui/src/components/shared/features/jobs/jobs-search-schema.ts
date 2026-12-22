@@ -75,19 +75,15 @@ export function tabForState(state: JobState): JobsTab {
 }
 
 /**
- * The search a link or a navigation writes. The router's types ask for the
- * full validated shape, while the URL must only carry what differs from the
- * defaults — `validateSearch` fills the rest back in on the next parse.
- */
-export function toRouterSearch(patch: JobsSearchPatch): JobsSearch {
-  return patch as JobsSearch;
-}
-
-/**
  * Drop every default so the untouched view is a clean `/jobs` and a change
  * writes only what differs. A missing key counts as its default, so a partial
  * search (what the router hands a navigation) never writes `undefined` into the
  * URL.
+ *
+ * The route's `validateSearch` returns this shape: the router re-validates the
+ * search of every transition and writes the result into the URL, so a validator
+ * that added the defaults would put `?state=accepted&sort=newest&page=1` on a
+ * clean `/jobs`.
  */
 export function buildJobsSearch(next: JobsSearchPatch): JobsSearchPatch {
   const out: JobsSearchPatch = {};
@@ -99,4 +95,17 @@ export function buildJobsSearch(next: JobsSearchPatch): JobsSearchPatch {
   if (next.triage !== undefined) out.triage = next.triage;
   if (next.minScore !== undefined) out.minScore = next.minScore;
   return out;
+}
+
+/** The full search for a validated patch — every default filled back in. */
+export function withSearchDefaults(patch: JobsSearchPatch): JobsSearch {
+  return {
+    state: patch.state ?? DEFAULT_STATE,
+    sort: patch.sort ?? DEFAULT_SORT,
+    page: patch.page ?? DEFAULT_PAGE,
+    ...(patch.q !== undefined ? { q: patch.q } : {}),
+    ...(patch.run !== undefined ? { run: patch.run } : {}),
+    ...(patch.triage !== undefined ? { triage: patch.triage } : {}),
+    ...(patch.minScore !== undefined ? { minScore: patch.minScore } : {}),
+  };
 }

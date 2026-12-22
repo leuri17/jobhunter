@@ -23,7 +23,7 @@ import { useJobListKeyboard } from '@/components/shared/features/jobs/use-job-li
 import {
   JobsSearchSchema,
   buildJobsSearch,
-  toRouterSearch,
+  withSearchDefaults,
   type JobsSearch,
   type JobsSearchPatch,
 } from '@/components/shared/features/jobs/jobs-search-schema';
@@ -39,20 +39,22 @@ const STATUS_LABELS: Readonly<Record<TriageStatus, string>> = {
 };
 
 export const Route = createFileRoute('/jobs')({
-  validateSearch: (search) => JobsSearchSchema.parse(search),
+  // The router writes the validated search back into the URL on every
+  // transition, so the validator returns only what differs from the defaults —
+  // otherwise a clean `/jobs` would grow `?state=accepted&sort=newest&page=1`.
+  validateSearch: (search) => buildJobsSearch(JobsSearchSchema.parse(search)),
   component: JobsRoute,
   pendingComponent: JobsSkeleton,
 });
 
 function JobsRoute() {
-  const search = Route.useSearch();
+  const search = withSearchDefaults(Route.useSearch());
   const navigate = useNavigate();
   const onNavigate = useCallback(
     (patch: JobsSearchPatch, options?: NavigateOptions) => {
       void navigate({
         to: '/jobs',
-        search: (previous: JobsSearchPatch) =>
-          toRouterSearch(buildJobsSearch({ ...previous, ...patch })),
+        search: (previous: JobsSearchPatch) => buildJobsSearch({ ...previous, ...patch }),
         ...(options?.replace === true ? { replace: true } : {}),
       });
     },

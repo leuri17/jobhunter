@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Link } from '@tanstack/react-router';
 import { buttonVariants } from '@/components/ui/button';
 import { EmptyState } from '@/components/shared/ui/list-states';
-import { buildJobsSearch, toRouterSearch, type JobsSearch } from './jobs-search-schema';
+import { buildJobsSearch, type JobsSearch } from './jobs-search-schema';
 
 const linkClass = buttonVariants({ variant: 'outline', size: 'sm' });
 
@@ -17,7 +17,7 @@ function stateLink(state: JobsSearch['state'], label: string): ReactNode {
   return (
     <Link
       to="/jobs"
-      search={toRouterSearch(buildJobsSearch({ state, sort: 'newest', page: 1 }))}
+      search={buildJobsSearch({ state, sort: 'newest', page: 1 })}
       className={linkClass}
     >
       {label}

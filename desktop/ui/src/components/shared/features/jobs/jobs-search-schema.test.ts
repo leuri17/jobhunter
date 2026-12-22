@@ -6,6 +6,7 @@ import {
   JobsSearchSchema,
   buildJobsSearch,
   tabForState,
+  withSearchDefaults,
   type JobState,
 } from './jobs-search-schema';
 
@@ -101,5 +102,28 @@ describe('buildJobsSearch', () => {
       triage: 'saved',
       minScore: 70,
     });
+  });
+});
+
+describe('withSearchDefaults', () => {
+  it('fills the defaults back in for a stripped search', () => {
+    expect(withSearchDefaults({})).toEqual({ state: 'accepted', sort: 'newest', page: 1 });
+  });
+
+  it('keeps what the URL carries', () => {
+    expect(
+      withSearchDefaults({ state: 'partial', sort: 'company', page: 3, q: 'senior', minScore: 70 }),
+    ).toEqual({
+      state: 'partial',
+      sort: 'company',
+      page: 3,
+      q: 'senior',
+      minScore: 70,
+    });
+  });
+
+  it('round-trips a validated search', () => {
+    const parsed = JobsSearchSchema.parse({ state: 'rejected', q: '  senior  ', page: '2' });
+    expect(withSearchDefaults(buildJobsSearch(parsed))).toEqual(parsed);
   });
 });
