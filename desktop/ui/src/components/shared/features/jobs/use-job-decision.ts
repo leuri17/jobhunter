@@ -31,10 +31,10 @@ function titleFor(action: DecisionAction, updated: number): string {
 }
 
 export interface UseJobDecision {
-  readonly setStatus: (jobId: string, status: TriageStatus | null) => Promise<void>;
-  readonly setNote: (jobId: string, note: string | null) => Promise<void>;
-  readonly markSeen: (jobId: string) => Promise<void>;
-  readonly bulkSetStatus: (jobIds: readonly number[], status: TriageStatus | null) => Promise<void>;
+  readonly setStatus: (jobId: string, status: TriageStatus | null) => Promise<boolean>;
+  readonly setNote: (jobId: string, note: string | null) => Promise<boolean>;
+  readonly markSeen: (jobId: string) => Promise<boolean>;
+  readonly bulkSetStatus: (jobIds: readonly number[], status: TriageStatus | null) => Promise<boolean>;
   readonly pending: boolean;
   readonly error: ApiError | null;
   readonly clearError: () => void;
@@ -67,7 +67,13 @@ export function useJobDecision(): UseJobDecision {
       }
     },
     onSuccess: (result, action) => {
-      if (action.kind === 'seen') return;
+      // Marking a job seen is silent, but the list still has to learn that the
+      // job is no longer new.
+      if (action.kind === 'seen') {
+        void queryClient.invalidateQueries({ queryKey: ['jobs'] });
+        void queryClient.invalidateQueries({ queryKey: ['job', action.jobId] });
+        return;
+      }
       setError(null);
       const updated = action.kind === 'bulk' ? (result as BulkJobDecisionsResponse).updated : 1;
       toast.add({ type: 'success', title: titleFor(action, updated) });
@@ -86,11 +92,13 @@ export function useJobDecision(): UseJobDecision {
   const { mutateAsync } = mutation;
 
   const run = useCallback(
-    async (action: DecisionAction): Promise<void> => {
+    async (action: DecisionAction): Promise<boolean> => {
       try {
         await mutateAsync(action);
+        return true;
       } catch {
         // The failure is exposed through `error`; callers must not see a rejection.
+        return false;
       }
     },
     [mutateAsync],

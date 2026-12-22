@@ -7,6 +7,7 @@ import type { TriageStatus } from '@/lib/types';
 import { PageHeader, PageHeaderTitle } from '@/components/shared/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ApiErrorDialog } from '@/components/shared/ui/api-error-dialog';
 import { EmptyState, ListErrorState, ListSkeleton } from '@/components/shared/ui/list-states';
 import { JobBulkBar } from '@/components/shared/features/jobs/job-bulk-bar';
 import { JobDetailDrawer } from '@/components/shared/features/jobs/job-detail-drawer';
@@ -15,6 +16,7 @@ import { JobsToolbar } from '@/components/shared/features/jobs/jobs-toolbar';
 import {
   JobsSearchSchema,
   isProblemState,
+  resolveJobsSearch,
   type JobState,
 } from '@/components/shared/features/jobs/jobs-search-schema';
 import {
@@ -47,6 +49,7 @@ export const Route = createFileRoute('/jobs')({
 
 export function JobsPage() {
   const search = Route.useSearch();
+  const resolved = resolveJobsSearch(search);
   const controls = useJobsSearch();
   const decision = useJobDecision();
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -60,14 +63,14 @@ export function JobsPage() {
     queryKey: ['jobs', search],
     queryFn: () =>
       api.listJobs({
-        state: search.state,
-        sort: search.sort,
-        page: search.page,
+        state: resolved.state,
+        sort: resolved.sort,
+        page: resolved.page,
         limit: PAGE_SIZE,
-        ...(search.q !== undefined ? { q: search.q } : {}),
-        ...(search.run !== undefined ? { run: search.run } : {}),
-        ...(search.triage !== undefined ? { triage: search.triage } : {}),
-        ...(search.minScore !== undefined ? { minScore: search.minScore } : {}),
+        ...(resolved.q !== undefined ? { q: resolved.q } : {}),
+        ...(resolved.run !== undefined ? { run: resolved.run } : {}),
+        ...(resolved.triage !== undefined ? { triage: resolved.triage } : {}),
+        ...(resolved.minScore !== undefined ? { minScore: resolved.minScore } : {}),
       }),
     enabled: search.state !== 'failed',
     // The list is a work queue: it refetches whenever the page is opened
@@ -87,8 +90,8 @@ export function JobsPage() {
   useEffect(() => {
     if (jobs.data === undefined) return;
     const pages = Math.max(1, Math.ceil(jobs.data.total / PAGE_SIZE));
-    setLiveMessage(`${jobs.data.total} jobs, page ${search.page} of ${pages}`);
-  }, [jobs.data, search.page]);
+    setLiveMessage(`${jobs.data.total} jobs, page ${resolved.page} of ${pages}`);
+  }, [jobs.data, resolved.page]);
 
   useEffect(() => {
     if (selectedId !== null) return;
@@ -97,8 +100,11 @@ export function JobsPage() {
     focusRowButton(listRef.current, index);
   }, [selectedId]);
 
-  const applyStatus = (row: JobRowView, status: TriageStatus | null) => {
-    void decision.setStatus(row.id, status);
+  // The decision is only announced once the write succeeded — a failed write
+  // is reported by the error dialog, not by a success announcement.
+  const applyStatus = async (row: JobRowView, status: TriageStatus | null) => {
+    const saved = await decision.setStatus(row.id, status);
+    if (!saved) return;
     const label =
       status === null
         ? 'Cleared the decision for'
@@ -110,10 +116,12 @@ export function JobsPage() {
     setLiveMessage(`${label} ${row.title}`);
   };
 
-  const applyBulkStatus = (status: TriageStatus | null) => {
+  // The selection survives a failed write, so the user can retry it.
+  const applyBulkStatus = async (status: TriageStatus | null) => {
     const ids = [...selection.selectedIds];
     if (ids.length === 0) return;
-    void decision.bulkSetStatus(ids, status);
+    const saved = await decision.bulkSetStatus(ids, status);
+    if (!saved) return;
     const label =
       status === null
         ? `${ids.length} decisions cleared`
@@ -141,7 +149,7 @@ export function JobsPage() {
     onSetStatus: (index, status) => {
       const row = rows[index];
       if (row === undefined) return;
-      applyStatus(row, status);
+      void applyStatus(row, status);
     },
     onFocusSearch: () => searchInputRef.current?.focus(),
     onClearSelection: selection.clear,
@@ -154,7 +162,7 @@ export function JobsPage() {
     </PageHeader>
   );
 
-  if (search.state === 'failed') {
+  if (resolved.state === 'failed') {
     return (
       <div className="flex flex-col gap-6">
         {header}
@@ -187,13 +195,13 @@ export function JobsPage() {
   }
 
   const total = jobs.data?.total ?? 0;
-  const first = total === 0 ? 0 : (search.page - 1) * PAGE_SIZE + 1;
-  const last = Math.min(search.page * PAGE_SIZE, total);
+  const first = total === 0 ? 0 : (resolved.page - 1) * PAGE_SIZE + 1;
+  const last = Math.min(resolved.page * PAGE_SIZE, total);
   const hasFilters =
-    search.q !== undefined ||
-    search.triage !== undefined ||
-    search.minScore !== undefined ||
-    search.run !== undefined;
+    resolved.q !== undefined ||
+    resolved.triage !== undefined ||
+    resolved.minScore !== undefined ||
+    resolved.run !== undefined;
 
   return (
     <div className="flex flex-col gap-6">
@@ -204,7 +212,7 @@ export function JobsPage() {
       </p>
 
       <JobsToolbar
-        search={search}
+        search={resolved}
         searchInputRef={searchInputRef}
         onState={controls.setState}
         onQuery={controls.setQuery}
@@ -215,8 +223,8 @@ export function JobsPage() {
 
       {rows.length === 0 ? (
         <EmptyState
-          title={emptyTitle(search.state, hasFilters)}
-          description={emptyDescription(search.state, hasFilters)}
+          title={emptyTitle(resolved.state, hasFilters)}
+          description={emptyDescription(resolved.state, hasFilters)}
           action={
             hasFilters ? (
               <Button variant="outline" size="sm" onClick={() => controls.clearFilters()}>
@@ -229,8 +237,8 @@ export function JobsPage() {
         <div ref={listRef} className={selection.selectedCount > 0 ? 'pb-16' : undefined}>
           <JobListTable
             rows={rows}
-            showVerdict={search.state === 'all'}
-            showScoreColumn={search.state === 'scored' || search.state === 'all'}
+            showVerdict={resolved.state === 'all'}
+            showScoreColumn={resolved.state === 'scored' || resolved.state === 'all'}
             selectedIds={selection.selectedIds}
             onToggle={(index, shiftKey) => {
               const row = rows[index];
@@ -252,7 +260,7 @@ export function JobsPage() {
         <JobBulkBar
           count={selection.selectedCount}
           pending={decision.pending}
-          onSetStatus={applyBulkStatus}
+          onSetStatus={(status) => void applyBulkStatus(status)}
           onClear={selection.clear}
         />
       ) : (
@@ -265,8 +273,8 @@ export function JobsPage() {
               <Button
                 variant="outline"
                 size="sm"
-                disabled={search.page <= 1}
-                onClick={() => controls.setPage(search.page - 1)}
+                disabled={resolved.page <= 1}
+                onClick={() => controls.setPage(resolved.page - 1)}
               >
                 Previous
               </Button>
@@ -274,7 +282,7 @@ export function JobsPage() {
                 variant="outline"
                 size="sm"
                 disabled={last >= total}
-                onClick={() => controls.setPage(search.page + 1)}
+                onClick={() => controls.setPage(resolved.page + 1)}
               >
                 Next
               </Button>
@@ -286,6 +294,12 @@ export function JobsPage() {
       {selectedId !== null && (
         <JobDetailDrawer jobId={selectedId} onClose={() => setSelectedId(null)} />
       )}
+
+      <ApiErrorDialog
+        error={decision.error}
+        title="Couldn't save the decision"
+        onDismiss={decision.clearError}
+      />
     </div>
   );
 }
