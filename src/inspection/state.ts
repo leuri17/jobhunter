@@ -60,6 +60,55 @@ export const JOB_LIST_STATES: readonly JobListState[] = [
 ] as const;
 
 /**
+ * The orderings a job list can use.
+ *
+ * - `newest`  — most recently discovered first (the default).
+ * - `oldest`  — least recently discovered first.
+ * - `score`   — highest active successful score first; the jobs without one
+ *               come last, never first.
+ * - `company` — company name, case-insensitively.
+ */
+export type JobListSort = 'newest' | 'oldest' | 'score' | 'company';
+
+/** The orderings a job list accepts, in the order the UI offers them. */
+export const JOB_LIST_SORTS: readonly JobListSort[] = ['newest', 'oldest', 'score', 'company'];
+
+/**
+ * The triage filters a job list can apply.
+ *
+ * - `saved`   — the jobs the user marked as saved.
+ * - `applied` — the jobs the user marked as applied.
+ * - `hidden`  — the jobs the user hid.
+ * - `new`     — the jobs that were never opened.
+ *
+ * Without a filter, every job is listed except the hidden ones.
+ */
+export type JobListTriageFilter = 'saved' | 'applied' | 'hidden' | 'new';
+
+/** The triage filters a job list accepts. */
+export const JOB_LIST_TRIAGE_FILTERS: readonly JobListTriageFilter[] = [
+  'saved',
+  'applied',
+  'hidden',
+  'new',
+];
+
+/** The longest search string a job list accepts. */
+export const MAX_JOB_LIST_QUERY_LENGTH = 120;
+
+/**
+ * The user's own decision about a job.
+ *
+ * `status` is `null` when the user has not decided anything. `seen` is
+ * `false` for a job that was never opened.
+ */
+export interface JobListDecision {
+  readonly status: 'saved' | 'applied' | 'hidden' | null;
+  readonly seen: boolean;
+  readonly hasNote: boolean;
+}
+
+/**
  * Discriminated-union row shape for `jobs list`.
  * The discriminator is `state`; every variant carries the exact
  * column set documented for that state.
@@ -84,7 +133,9 @@ export interface JobListRowAll {
   readonly extraction: 'complete' | 'partial' | 'failed';
   readonly filter: 'accepted' | 'rejected' | 'error' | '—';
   readonly scoreStatus: 'complete' | 'reused' | 'failed' | 'skipped' | 'cancelled' | '—';
-  readonly score: string;
+  readonly score: number | null;
+  readonly displayScore: string | null;
+  readonly decision: JobListDecision;
   readonly title: string;
   readonly company: string;
   readonly location: string;
@@ -102,6 +153,7 @@ export interface JobListRowScored {
   readonly location: string;
   readonly overallScore: number;
   readonly displayScore: string;
+  readonly decision: JobListDecision;
   readonly firstDiscoveredAt: string;
 }
 
@@ -115,6 +167,9 @@ export interface JobListRowAccepted {
   readonly company: string;
   readonly location: string;
   readonly scoreStatus: 'complete' | 'reused' | 'failed' | 'skipped' | 'cancelled' | '—';
+  readonly score: number | null;
+  readonly displayScore: string | null;
+  readonly decision: JobListDecision;
   readonly filteredAt: string;
 }
 
@@ -128,6 +183,9 @@ export interface JobListRowRejected {
   readonly company: string;
   readonly location: string;
   readonly scoreStatus: 'complete' | 'reused' | 'failed' | 'skipped' | 'cancelled' | '—';
+  readonly score: number | null;
+  readonly displayScore: string | null;
+  readonly decision: JobListDecision;
   readonly rejectionReason: string;
   readonly filteredAt: string;
 }
@@ -142,6 +200,9 @@ export interface JobListRowUnscored {
   readonly company: string;
   readonly location: string;
   readonly scoringStatus: 'pending' | 'failed' | 'cancelled' | 'skipped';
+  readonly score: number | null;
+  readonly displayScore: string | null;
+  readonly decision: JobListDecision;
   readonly lastAttemptAt: string | null;
 }
 
@@ -154,6 +215,9 @@ export interface JobListRowPartial {
   readonly availableTitle: string;
   readonly missingFields: readonly string[];
   readonly errorCode: string;
+  readonly score: number | null;
+  readonly displayScore: string | null;
+  readonly decision: JobListDecision;
   readonly discoveredAt: string;
 }
 
@@ -178,6 +242,9 @@ export interface JobListRowFilterErrors {
   readonly title: string;
   readonly company: string;
   readonly errorCode: string;
+  readonly score: number | null;
+  readonly displayScore: string | null;
+  readonly decision: JobListDecision;
   readonly lastAttemptAt: string;
 }
 
@@ -191,6 +258,9 @@ export interface JobListRowScoringErrors {
   readonly company: string;
   readonly errorCode: string;
   readonly attempts: number;
+  readonly score: number | null;
+  readonly displayScore: string | null;
+  readonly decision: JobListDecision;
   readonly lastAttemptAt: string;
 }
 
@@ -207,8 +277,13 @@ export interface JobListResult {
     readonly company: string | null;
     readonly location: string | null;
     readonly runId: number | null;
+    readonly query: string | null;
+    readonly sort: JobListSort;
+    readonly triage: JobListTriageFilter | null;
   };
   readonly limit: number;
+  readonly offset: number;
+  readonly total: number;
   readonly returned: number;
 }
 
@@ -387,19 +462,3 @@ export interface ColumnSpec {
   readonly maxWidth: number;
   readonly truncate: boolean;
 }
-
-/**
- * The sort-key tuple per state. The pure
- * `sortJobListRows` helper (service layer) consumes this
- * vocabulary. Each tuple is the (primary key, secondary key) the
- * state sorts by.
- */
-export type JobListSortKey =
-  | 'overallScore'
-  | 'filteredAt'
-  | 'firstDiscoveredAt'
-  | 'discoveryErrorTimestamp'
-  | 'lastFilterAttempt'
-  | 'lastScoringAttempt'
-  | 'sourceJobId'
-  | 'discoveryErrorId';

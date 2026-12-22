@@ -15,6 +15,10 @@
 
 import { InspectionValidationError } from '../errors.js';
 import {
+  JOB_LIST_SORTS,
+  JOB_LIST_TRIAGE_FILTERS,
+  MAX_JOB_LIST_QUERY_LENGTH,
+  type JobListDecision,
   type JobListResult,
   type JobListRow,
   type JobListRowAccepted,
@@ -26,7 +30,9 @@ import {
   type JobListRowScored,
   type JobListRowScoringErrors,
   type JobListRowUnscored,
+  type JobListSort,
   type JobListState,
+  type JobListTriageFilter,
 } from '../state.js';
 import { formatDisplayScore } from '../../scoring/score-formula.js';
 import type { Repositories } from '../../persistence/repositories/index.js';
@@ -43,10 +49,14 @@ const DEFAULT_LIMIT = 50;
 interface ValidatedListInput {
   readonly state: JobListState;
   readonly limit: number;
+  readonly offset: number;
   readonly minScore: number | null;
   readonly company: string | null;
   readonly location: string | null;
   readonly runId: number | null;
+  readonly query: string | null;
+  readonly sort: JobListSort;
+  readonly triage: JobListTriageFilter | null;
 }
 
 export interface JobsListServiceOptions {
@@ -57,10 +67,14 @@ export interface JobsListServiceOptions {
 export interface JobsListInput {
   readonly state: JobListState;
   readonly limit?: number;
+  readonly offset?: number;
   readonly minScore?: number;
   readonly company?: string;
   readonly location?: string;
   readonly runId?: number;
+  readonly query?: string;
+  readonly sort?: JobListSort;
+  readonly triage?: JobListTriageFilter;
 }
 
 /**
@@ -85,62 +99,71 @@ export class JobsListService {
    */
   async list(input: JobsListInput): Promise<JobListResult> {
     const validated = validateInput(input);
+    const refinements = {
+      minimumScore: validated.minScore,
+      company: validated.company,
+      location: validated.location,
+      runId: validated.runId,
+      query: validated.query,
+      sort: validated.sort,
+      triage: validated.triage,
+    };
 
     if (validated.state === 'failed') {
       // `failed` is sourced from `discoveryErrors`, not `jobs`. The
       // service hits `JobRepository.listDiscoveryErrorsByRun` and maps
       // each row to the `JobListRowFailed` variant.
       const rows = await this.fetchFailedRows(validated);
-      const sorted = sortJobListRows('failed', rows);
-      const truncated = sorted.slice(0, validated.limit);
+      const sorted = [...rows].sort(
+        (a, b) => b.discoveredAt.localeCompare(a.discoveredAt) || a.errorId - b.errorId,
+      );
+      const page = sorted.slice(validated.offset, validated.offset + validated.limit);
       return {
         state: 'failed',
-        rows: truncated,
-        refinements: {
-          minimumScore: validated.minScore,
-          company: validated.company,
-          location: validated.location,
-          runId: validated.runId,
-        },
+        rows: page,
+        refinements,
         limit: validated.limit,
-        returned: truncated.length,
+        offset: validated.offset,
+        total: sorted.length,
+        returned: page.length,
       };
     }
 
-    // 8 job-shaped states — defer to the repository's listByState.
+    // 8 job-shaped states — defer to the repository's listPage, which
+    // orders, pages and counts in SQL.
     const stateExcludingFailed: Exclude<JobListState, 'failed'> = validated.state;
-    const jobRows = await this.repositories.jobs.listByState({
+    const page = await this.repositories.jobs.listPage({
       state: stateExcludingFailed,
       limit: validated.limit,
+      offset: validated.offset,
+      sort: validated.sort,
       ...(validated.minScore !== null ? { minScore: validated.minScore } : {}),
       ...(validated.company !== null ? { company: validated.company } : {}),
       ...(validated.location !== null ? { location: validated.location } : {}),
       ...(validated.runId !== null ? { runId: validated.runId } : {}),
+      ...(validated.query !== null ? { query: validated.query } : {}),
+      ...(validated.triage !== null ? { triage: validated.triage } : {}),
     });
 
     // Pre-pass: build a `PageContext` with every cross-table row the
-    // mappers below might need. The pre-pass issues 3 round-trips
+    // mappers below might need. The pre-pass issues 4 round-trips
     // total (one per repo) regardless of how many JobRows the page
     // contains; the per-row mapper is then synchronous (audit
     // B3-C.1.11).
-    const jobIds = jobRows.map((r) => r.id);
+    const jobIds = page.rows.map((r) => r.id);
     const ctx = await preloadPageData(this.repositories, jobIds);
 
-    const rows = jobRows.map((row) => mapJobRowToListRow(stateExcludingFailed, row, ctx));
-    const sorted = sortJobListRows(validated.state, rows);
-    const truncated = sorted.slice(0, validated.limit);
+    // The rows arrive ordered and paged — the service must not re-sort them.
+    const rows = page.rows.map((row) => mapJobRowToListRow(stateExcludingFailed, row, ctx));
 
     return {
       state: validated.state,
-      rows: truncated,
-      refinements: {
-        minimumScore: validated.minScore,
-        company: validated.company,
-        location: validated.location,
-        runId: validated.runId,
-      },
+      rows,
+      refinements,
       limit: validated.limit,
-      returned: truncated.length,
+      offset: validated.offset,
+      total: page.total,
+      returned: rows.length,
     };
   }
 
@@ -225,13 +248,76 @@ function validateInput(input: JobsListInput): ValidatedListInput {
   const company = input.company === undefined ? null : input.company.toLowerCase();
   const location = input.location === undefined ? null : input.location.toLowerCase();
 
+  // `offset` — non-negative integer, default 0.
+  let offset = 0;
+  if (input.offset !== undefined) {
+    if (!Number.isInteger(input.offset) || input.offset < 0) {
+      throw new InspectionValidationError(
+        'jobs_list_invalid_offset',
+        `offset must be a non-negative integer (received ${input.offset}).`,
+        { offset: input.offset },
+      );
+    }
+    offset = input.offset;
+  }
+
+  // `sort` — one of the documented orderings, default `newest`.
+  let sort: JobListSort = 'newest';
+  if (input.sort !== undefined) {
+    if (!JOB_LIST_SORTS.includes(input.sort)) {
+      throw new InspectionValidationError(
+        'jobs_list_invalid_sort',
+        `sort must be one of ${JOB_LIST_SORTS.join(', ')} (received ${input.sort}).`,
+        { sort: input.sort },
+      );
+    }
+    sort = input.sort;
+  }
+
+  // `query` — a trimmed search string of at most 120 characters.
+  let query: string | null = null;
+  if (input.query !== undefined) {
+    if (typeof input.query !== 'string') {
+      throw new InspectionValidationError('jobs_list_invalid_query', 'query must be a string.', {
+        query: input.query,
+      });
+    }
+    const trimmed = input.query.trim();
+    if (trimmed.length > MAX_JOB_LIST_QUERY_LENGTH) {
+      throw new InspectionValidationError(
+        'jobs_list_invalid_query',
+        `query must be at most ${MAX_JOB_LIST_QUERY_LENGTH} characters (received ${trimmed.length}).`,
+        { length: trimmed.length },
+      );
+    }
+    query = trimmed.length === 0 ? null : trimmed;
+  }
+
+  // `triage` — one of the documented triage filters, or absent for all
+  // but the hidden jobs.
+  let triage: JobListTriageFilter | null = null;
+  if (input.triage !== undefined) {
+    if (!JOB_LIST_TRIAGE_FILTERS.includes(input.triage)) {
+      throw new InspectionValidationError(
+        'jobs_list_invalid_triage',
+        `triage must be one of ${JOB_LIST_TRIAGE_FILTERS.join(', ')} (received ${input.triage}).`,
+        { triage: input.triage },
+      );
+    }
+    triage = input.triage;
+  }
+
   return {
     state: input.state,
     limit,
+    offset,
     minScore,
     company,
     location,
     runId,
+    query,
+    sort,
+    triage,
   };
 }
 
@@ -263,6 +349,7 @@ interface PageContext {
   readonly successfulScoreByJobId: ReadonlyMap<number, ScoreResultLite>;
   readonly failedScoreByJobId: ReadonlyMap<number, ScoreResultLite>;
   readonly latestFailedExtractionAttemptByJobId: ReadonlyMap<number, ExtractionAttemptRow>;
+  readonly decisionByJobId: ReadonlyMap<number, JobListDecision>;
 }
 
 /**
@@ -275,10 +362,11 @@ async function preloadPageData(
   repositories: Repositories,
   jobIds: readonly number[],
 ): Promise<PageContext> {
-  const [filterRows, scoreRows, attemptRows] = await Promise.all([
+  const [filterRows, scoreRows, attemptRows, decisionRows] = await Promise.all([
     repositories.filterResults.findActiveByJobIn(jobIds),
     repositories.scoreResults.findActiveByJobIn(jobIds),
     repositories.jobs.listExtractionAttemptsByJobIn(jobIds),
+    repositories.jobDecisions.findByJobIds(jobIds),
   ]);
 
   const filterByJobId = new Map<number, FilterResultLite>();
@@ -327,7 +415,32 @@ async function preloadPageData(
     successfulScoreByJobId,
     failedScoreByJobId,
     latestFailedExtractionAttemptByJobId,
+    decisionByJobId: decisionsByJobId(decisionRows),
   };
+}
+
+/**
+ * Project the persisted triage decisions into the shape the row mappers read:
+ * the status the user chose, whether the job was ever opened, and whether it
+ * carries a note.
+ */
+function decisionsByJobId(
+  rows: readonly {
+    readonly jobId: number;
+    readonly status: 'saved' | 'applied' | 'hidden' | null;
+    readonly seenAt: string | null;
+    readonly note: string | null;
+  }[],
+): ReadonlyMap<number, JobListDecision> {
+  const decisionByJobId = new Map<number, JobListDecision>();
+  for (const row of rows) {
+    decisionByJobId.set(row.jobId, {
+      status: row.status,
+      seen: row.seenAt !== null,
+      hasNote: row.note !== null && row.note.length > 0,
+    });
+  }
+  return decisionByJobId;
 }
 
 // ---------------------------------------------------------------------------
@@ -356,7 +469,7 @@ function mapJobRowToListRow(
     case 'rejected':
       return jobRowToRejectedRow(row, ctx);
     case 'unscored':
-      return jobRowToUnscoredRow(row);
+      return jobRowToUnscoredRow(row, ctx);
     case 'partial':
       return jobRowToPartialRow(row, ctx);
     case 'filter-errors':
@@ -371,10 +484,34 @@ function mapJobRowToListRow(
   }
 }
 
+/**
+ * The user's decision about a job. A job without a decision row is
+ * undecided and unseen.
+ */
+function decisionFor(ctx: PageContext, jobId: number): JobListDecision {
+  return ctx.decisionByJobId.get(jobId) ?? { status: null, seen: false, hasNote: false };
+}
+
+/**
+ * The active successful score of a job. `null` when the job has none — a
+ * missing score is a normal state, never a placeholder.
+ */
+function scoreFor(
+  ctx: PageContext,
+  jobId: number,
+): { readonly score: number | null; readonly displayScore: string | null } {
+  const activeScore = ctx.successfulScoreByJobId.get(jobId);
+  if (activeScore === undefined) return { score: null, displayScore: null };
+  return {
+    score: activeScore.overallScore,
+    displayScore: formatDisplayScore(activeScore.overallScore),
+  };
+}
+
 function jobRowToAllRow(row: JobRow, ctx: PageContext): JobListRowAll {
   const jobId = `job_${row.id}`;
   const activeFilter = ctx.filterByJobId.get(row.id) ?? null;
-  const activeScore = ctx.successfulScoreByJobId.get(row.id) ?? null;
+  const score = scoreFor(ctx, row.id);
   return {
     state: 'all',
     id: jobId,
@@ -382,8 +519,10 @@ function jobRowToAllRow(row: JobRow, ctx: PageContext): JobListRowAll {
     sourceJobId: row.sourceJobId,
     extraction: row.extractionStatus,
     filter: activeFilter === null ? '—' : activeFilter.overallOutcome,
-    scoreStatus: activeScore === null ? '—' : activeScore.success ? 'complete' : 'failed',
-    score: activeScore === null ? '—' : formatDisplayScore(activeScore.overallScore),
+    scoreStatus: scoreStatusFromCtx(ctx, row.id),
+    score: score.score,
+    displayScore: score.displayScore,
+    decision: decisionFor(ctx, row.id),
     title: row.title ?? '',
     company: row.company ?? '',
     location: row.location ?? '',
@@ -408,6 +547,7 @@ function jobRowToScoredRow(row: JobRow, ctx: PageContext): JobListRowScored {
       location: row.location ?? '',
       overallScore: 0,
       displayScore: '—',
+      decision: decisionFor(ctx, row.id),
       firstDiscoveredAt: row.firstDiscoveryTimestamp,
     };
   }
@@ -421,12 +561,14 @@ function jobRowToScoredRow(row: JobRow, ctx: PageContext): JobListRowScored {
     location: row.location ?? '',
     overallScore: activeScore.overallScore,
     displayScore: formatDisplayScore(activeScore.overallScore),
+    decision: decisionFor(ctx, row.id),
     firstDiscoveredAt: row.firstDiscoveryTimestamp,
   };
 }
 
 function jobRowToAcceptedRow(row: JobRow, ctx: PageContext): JobListRowAccepted {
   const activeFilter = ctx.filterByJobId.get(row.id) ?? null;
+  const score = scoreFor(ctx, row.id);
   return {
     state: 'accepted',
     id: `job_${row.id}`,
@@ -436,6 +578,9 @@ function jobRowToAcceptedRow(row: JobRow, ctx: PageContext): JobListRowAccepted 
     company: row.company ?? '',
     location: row.location ?? '',
     scoreStatus: scoreStatusFromCtx(ctx, row.id),
+    score: score.score,
+    displayScore: score.displayScore,
+    decision: decisionFor(ctx, row.id),
     filteredAt: activeFilter?.timestamp ?? row.firstDiscoveryTimestamp,
   };
 }
@@ -443,6 +588,7 @@ function jobRowToAcceptedRow(row: JobRow, ctx: PageContext): JobListRowAccepted 
 function jobRowToRejectedRow(row: JobRow, ctx: PageContext): JobListRowRejected {
   const activeFilter = ctx.filterByJobId.get(row.id) ?? null;
   const reasons = activeFilter?.rejectionReasons ?? [];
+  const score = scoreFor(ctx, row.id);
   return {
     state: 'rejected',
     id: `job_${row.id}`,
@@ -452,12 +598,16 @@ function jobRowToRejectedRow(row: JobRow, ctx: PageContext): JobListRowRejected 
     company: row.company ?? '',
     location: row.location ?? '',
     scoreStatus: scoreStatusFromCtx(ctx, row.id),
+    score: score.score,
+    displayScore: score.displayScore,
+    decision: decisionFor(ctx, row.id),
     rejectionReason: reasons.length === 0 ? '—' : reasons.join('; '),
     filteredAt: activeFilter?.timestamp ?? row.firstDiscoveryTimestamp,
   };
 }
 
-function jobRowToUnscoredRow(row: JobRow): JobListRowUnscored {
+function jobRowToUnscoredRow(row: JobRow, ctx: PageContext): JobListRowUnscored {
+  const score = scoreFor(ctx, row.id);
   return {
     state: 'unscored',
     id: `job_${row.id}`,
@@ -466,7 +616,10 @@ function jobRowToUnscoredRow(row: JobRow): JobListRowUnscored {
     title: row.title ?? '',
     company: row.company ?? '',
     location: row.location ?? '',
-    scoringStatus: 'pending',
+    scoringStatus: ctx.failedScoreByJobId.has(row.id) ? 'failed' : 'pending',
+    score: score.score,
+    displayScore: score.displayScore,
+    decision: decisionFor(ctx, row.id),
     lastAttemptAt: null,
   };
 }
@@ -477,6 +630,7 @@ function jobRowToPartialRow(row: JobRow, ctx: PageContext): JobListRowPartial {
   // extraction attempt for the job (pre-loaded into PageContext by
   // `preloadPageData`).
   const latest = ctx.latestFailedExtractionAttemptByJobId.get(row.id) ?? null;
+  const score = scoreFor(ctx, row.id);
   return {
     state: 'partial',
     id: `job_${row.id}`,
@@ -485,12 +639,16 @@ function jobRowToPartialRow(row: JobRow, ctx: PageContext): JobListRowPartial {
     availableTitle: row.title ?? '—',
     missingFields: latest === null ? [] : ['description', 'company'],
     errorCode: latest === null ? 'partial_extraction' : (latest.errorCode ?? 'partial_extraction'),
+    score: score.score,
+    displayScore: score.displayScore,
+    decision: decisionFor(ctx, row.id),
     discoveredAt: row.firstDiscoveryTimestamp,
   };
 }
 
 function jobRowToFilterErrorsRow(row: JobRow, ctx: PageContext): JobListRowFilterErrors {
   const activeFilter = ctx.filterByJobId.get(row.id) ?? null;
+  const score = scoreFor(ctx, row.id);
   return {
     state: 'filter-errors',
     id: `job_${row.id}`,
@@ -499,6 +657,9 @@ function jobRowToFilterErrorsRow(row: JobRow, ctx: PageContext): JobListRowFilte
     title: row.title ?? '',
     company: row.company ?? '',
     errorCode: 'filter_error',
+    score: score.score,
+    displayScore: score.displayScore,
+    decision: decisionFor(ctx, row.id),
     lastAttemptAt: activeFilter?.timestamp ?? row.firstDiscoveryTimestamp,
   };
 }
@@ -507,6 +668,7 @@ function jobRowToScoringErrorsRow(row: JobRow, ctx: PageContext): JobListRowScor
   const activeScore = ctx.failedScoreByJobId.get(row.id) ?? null;
   const latest = ctx.latestFailedExtractionAttemptByJobId.get(row.id) ?? null;
   const attempts = latest === null ? 0 : 1;
+  const score = scoreFor(ctx, row.id);
   return {
     state: 'scoring-errors',
     id: `job_${row.id}`,
@@ -516,6 +678,9 @@ function jobRowToScoringErrorsRow(row: JobRow, ctx: PageContext): JobListRowScor
     company: row.company ?? '',
     errorCode: activeScore?.errorCode ?? 'scoring_error',
     attempts,
+    score: score.score,
+    displayScore: score.displayScore,
+    decision: decisionFor(ctx, row.id),
     lastAttemptAt: activeScore?.timestamp ?? row.firstDiscoveryTimestamp,
   };
 }
@@ -549,106 +714,6 @@ function scoreStatusFromCtx(
   if (ctx.successfulScoreByJobId.has(jobId)) return 'complete';
   if (ctx.failedScoreByJobId.has(jobId)) return 'failed';
   return '—';
-}
-
-/**
- * Sort the per-state row set per the documented rules.
- * The Node `Array.prototype.sort` is stable per ECMA-262 so the
- * secondary key (`sourceJobId` ASC) preserves insertion order
- * within ties on the primary key.
- */
-export function sortJobListRows(
-  state: JobListState,
-  rows: readonly JobListRow[],
-): readonly JobListRow[] {
-  const sorted = [...rows];
-  switch (state) {
-    case 'scored':
-      sorted.sort((a, b) => {
-        const sa = a as JobListRowScored;
-        const sb = b as JobListRowScored;
-        if (sa.overallScore !== sb.overallScore) return sb.overallScore - sa.overallScore;
-        return sa.sourceJobId.localeCompare(sb.sourceJobId);
-      });
-      break;
-    case 'accepted':
-      sorted.sort((a, b) => {
-        const sa = a as JobListRowAccepted;
-        const sb = b as JobListRowAccepted;
-        const dt = sb.filteredAt.localeCompare(sa.filteredAt);
-        if (dt !== 0) return dt;
-        return sa.sourceJobId.localeCompare(sb.sourceJobId);
-      });
-      break;
-    case 'rejected':
-      sorted.sort((a, b) => {
-        const sa = a as JobListRowRejected;
-        const sb = b as JobListRowRejected;
-        const dt = sb.filteredAt.localeCompare(sa.filteredAt);
-        if (dt !== 0) return dt;
-        return sa.sourceJobId.localeCompare(sb.sourceJobId);
-      });
-      break;
-    case 'unscored':
-      sorted.sort((a, b) => {
-        const sa = a as JobListRowUnscored;
-        const sb = b as JobListRowUnscored;
-        // `firstDiscoveredAt` is not on the unscored variant;
-        // fall back to sourceJobId ASC tie-break.
-        return sa.sourceJobId.localeCompare(sb.sourceJobId);
-      });
-      break;
-    case 'partial':
-      sorted.sort((a, b) => {
-        const sa = a as JobListRowPartial;
-        const sb = b as JobListRowPartial;
-        const dt = sb.discoveredAt.localeCompare(sa.discoveredAt);
-        if (dt !== 0) return dt;
-        return sa.linkedinJobId.localeCompare(sb.linkedinJobId);
-      });
-      break;
-    case 'failed':
-      sorted.sort((a, b) => {
-        const sa = a as JobListRowFailed;
-        const sb = b as JobListRowFailed;
-        const dt = sb.discoveredAt.localeCompare(sa.discoveredAt);
-        if (dt !== 0) return dt;
-        return sa.errorId - sb.errorId;
-      });
-      break;
-    case 'filter-errors':
-      sorted.sort((a, b) => {
-        const sa = a as JobListRowFilterErrors;
-        const sb = b as JobListRowFilterErrors;
-        const dt = sb.lastAttemptAt.localeCompare(sa.lastAttemptAt);
-        if (dt !== 0) return dt;
-        return sa.sourceJobId.localeCompare(sb.sourceJobId);
-      });
-      break;
-    case 'scoring-errors':
-      sorted.sort((a, b) => {
-        const sa = a as JobListRowScoringErrors;
-        const sb = b as JobListRowScoringErrors;
-        const dt = sb.lastAttemptAt.localeCompare(sa.lastAttemptAt);
-        if (dt !== 0) return dt;
-        return sa.sourceJobId.localeCompare(sb.sourceJobId);
-      });
-      break;
-    case 'all':
-      sorted.sort((a, b) => {
-        const sa = a as JobListRowAll;
-        const sb = b as JobListRowAll;
-        const dt = sb.firstDiscoveredAt.localeCompare(sa.firstDiscoveredAt);
-        if (dt !== 0) return dt;
-        return sa.sourceJobId.localeCompare(sb.sourceJobId);
-      });
-      break;
-    default: {
-      const exhaustive: never = state;
-      void exhaustive;
-    }
-  }
-  return sorted;
 }
 
 // ---------------------------------------------------------------------------

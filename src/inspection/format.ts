@@ -89,7 +89,7 @@ function jobListCell(state: JobListState, row: JobListRow, columnIndex: number):
         r.extraction,
         r.filter,
         r.scoreStatus,
-        r.score,
+        r.displayScore ?? notApplicable(),
         r.title,
         r.company,
         r.location,

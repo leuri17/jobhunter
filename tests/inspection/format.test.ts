@@ -31,6 +31,7 @@ describe('formatJobListTable', () => {
         location: 'Rotterdam',
         overallScore: 85,
         displayScore: '85.0',
+        decision: { status: null, seen: false, hasNote: false },
         firstDiscoveredAt: '2026-08-20T10:00:00.000Z',
       },
     ];
@@ -63,7 +64,9 @@ describe('formatJobListTable', () => {
         extraction: 'complete',
         filter: 'accepted',
         scoreStatus: 'complete',
-        score: '85.0',
+        score: 85,
+        displayScore: '85.0',
+        decision: { status: null, seen: false, hasNote: false },
         title: 'Engineer',
         company: 'Acme',
         location: 'Rotterdam',
@@ -108,6 +111,9 @@ describe('formatJobListTable', () => {
         availableTitle: 'Senior Engineer (partial)',
         missingFields: ['description'],
         errorCode: 'partial_extraction',
+        score: null,
+        displayScore: null,
+        decision: { status: null, seen: false, hasNote: false },
         discoveredAt: '2026-08-20T10:00:00.000Z',
       },
     ];
@@ -130,6 +136,7 @@ describe('formatJobListTable', () => {
         location: 'Rotterdam',
         overallScore: 85,
         displayScore: '85.0',
+        decision: { status: null, seen: false, hasNote: false },
         firstDiscoveredAt: '2026-08-20T10:00:00.000Z',
       },
     ];
@@ -156,6 +163,7 @@ describe('formatJobListTable', () => {
         location: 'C'.repeat(50),
         overallScore: 85,
         displayScore: '85.0',
+        decision: { status: null, seen: false, hasNote: false },
         firstDiscoveredAt: '2026-08-20T10:00:00.000Z',
       },
     ];
@@ -177,6 +185,7 @@ describe('formatJobListTable', () => {
         location: '',
         overallScore: 85,
         displayScore: '85.0',
+        decision: { status: null, seen: false, hasNote: false },
         firstDiscoveredAt: '2026-08-20T10:00:00.000Z',
       },
     ];

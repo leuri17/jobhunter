@@ -1,4 +1,20 @@
-import { and, asc, count, desc, eq, gte, inArray, like } from 'drizzle-orm';
+import {
+  and,
+  asc,
+  count,
+  desc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  isNull,
+  like,
+  ne,
+  or,
+  sql,
+  type SQL,
+} from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
 import { z } from 'zod';
 
 import {
@@ -6,15 +22,46 @@ import {
   discoveryEvents,
   extractionAttempts,
   filterResults,
+  jobDecisions,
   jobs,
   scoreResults,
 } from '../schema.js';
 import { jsonColumn } from './codecs.js';
 import type { RepositoryContext } from './types.js';
 import { JOB_PREFIX, NUMERIC_JOB_PATTERN } from '../identifiers.js';
-import type { JobListState } from '../../inspection/state.js';
+import type { JobListSort, JobListState, JobListTriageFilter } from '../../inspection/state.js';
 
 const unknownJson = jsonColumn<unknown>(z.unknown());
+
+/** The active score row of a job, joined once per list query. */
+const activeScore = alias(scoreResults, 'active_score');
+
+/**
+ * The active score of a job, but only when it succeeded — a failed score is
+ * not a score. `NULL` for a job without one.
+ */
+const successfulScoreExpression = sql`CASE WHEN ${activeScore.success} = 1 THEN ${activeScore.overallScore} END`;
+
+/**
+ * The triage filter:
+ * - no filter: every job except the hidden ones;
+ * - `saved` / `applied` / `hidden`: exactly those jobs;
+ * - `new`: the jobs that were never opened.
+ */
+function triagePredicateFor(triage: JobListTriageFilter | undefined): SQL | undefined {
+  switch (triage) {
+    case undefined:
+      return or(isNull(jobDecisions.status), ne(jobDecisions.status, 'hidden'));
+    case 'saved':
+      return eq(jobDecisions.status, 'saved');
+    case 'applied':
+      return eq(jobDecisions.status, 'applied');
+    case 'hidden':
+      return eq(jobDecisions.status, 'hidden');
+    case 'new':
+      return isNull(jobDecisions.seenAt);
+  }
+}
 
 type ExtractionStatus = 'complete' | 'partial' | 'failed';
 export type ExtractionMethod = 'search_detail_panel' | 'dedicated_job_page';
@@ -594,70 +641,69 @@ export class JobRepository {
   // -------------------------------------------------------------------------
 
   /**
-   * Resolve a `JobListState` to the matching JobRows, applying the
-   * supplied refinements (company / location substring match +
-   * runId scoping).
+   * One page of job rows for the requested state, with the total number of
+   * matching rows.
    *
-   * `minScore` is applied at the SQL layer only for states backed by
-   * score results (`scored`, plus `all` when supplied). Other states
-   * ignore `minScore` — the service layer guards the same surface.
+   * The per-state semantics, the ordering, `LIMIT`/`OFFSET` and the row count
+   * all happen in SQL: the ordering is applied before the limit, so a page can
+   * neither repeat nor drop a row.
    *
-   * For the `failed` state the method returns an empty array; the
-   * service layer queries `discoveryErrors` directly.
+   * `minScore` only matches jobs with an active **successful** score; a failed
+   * score is not a score.
    */
-  async listByState(filter: JobListRowFilter): Promise<readonly JobRow[]> {
-    if (filter.state === 'failed') {
-      // `failed` is sourced from `discoveryErrors`, not `jobs`.
-      return [];
-    }
-
-    const jobIdFilter = await this.jobIdsForState(filter.state, filter);
-    if (jobIdFilter === null) {
-      // No state-specific ID filter; honour `minScore` for `all`.
-      if (filter.state === 'all' && filter.minScore !== undefined) {
-        const scoredIds = this.activeSuccessfulScoreJobIds(filter.minScore);
-        if (scoredIds.length === 0) return [];
-        const conditions = [inArray(jobs.id, scoredIds)];
-        this.pushTextRefinements(conditions, filter);
-        const rows = this.ctx.db
-          .select()
-          .from(jobs)
-          .where(and(...conditions))
-          .orderBy(desc(jobs.firstDiscoveryTimestamp), asc(jobs.sourceJobId))
-          .limit(filter.limit)
-          .all();
-        return rows.map(jobRowFromRecord);
-      }
-      // `all` without minScore: every job is a candidate (subject to
-      // company / location / runId).
-      const conditions: ReturnType<typeof eq>[] = [];
-      this.pushTextRefinements(conditions, filter);
-      const runScope = await this.jobIdsForRun(filter.runId);
-      if (runScope !== null) conditions.push(inArray(jobs.id, runScope));
-      const rows = this.ctx.db
-        .select()
-        .from(jobs)
-        .where(conditions.length === 0 ? undefined : and(...conditions))
-        .orderBy(desc(jobs.firstDiscoveryTimestamp), asc(jobs.sourceJobId))
-        .limit(filter.limit)
-        .all();
-      return rows.map(jobRowFromRecord);
-    }
-
-    if (jobIdFilter.length === 0) {
-      return [];
-    }
-
-    const conditions = [inArray(jobs.id, jobIdFilter)];
+  async listPage(filter: JobListPageFilter): Promise<JobListPage> {
+    const conditions: SQL[] = [];
+    const statePredicate = this.jobStatePredicate(filter.state);
+    if (statePredicate !== undefined) conditions.push(statePredicate);
     this.pushTextRefinements(conditions, filter);
+    if (filter.query !== undefined && filter.query.length > 0) {
+      const queryPredicate = or(
+        like(jobs.title, `%${filter.query}%`),
+        like(jobs.company, `%${filter.query}%`),
+        like(jobs.location, `%${filter.query}%`),
+      );
+      if (queryPredicate !== undefined) conditions.push(queryPredicate);
+    }
+    if (filter.runId !== undefined) conditions.push(this.runPredicate(filter.runId));
+    const triagePredicate = triagePredicateFor(filter.triage);
+    if (triagePredicate !== undefined) conditions.push(triagePredicate);
+    if (filter.minScore !== undefined) {
+      conditions.push(gte(successfulScoreExpression, filter.minScore));
+    }
+
+    const where = conditions.length === 0 ? undefined : and(...conditions);
+
     const rows = this.ctx.db
-      .select()
+      .select({ job: jobs })
       .from(jobs)
-      .where(and(...conditions))
-      .orderBy(desc(jobs.firstDiscoveryTimestamp), asc(jobs.sourceJobId))
+      .leftJoin(
+        filterResults,
+        and(eq(filterResults.jobId, jobs.id), eq(filterResults.active, true)),
+      )
+      .leftJoin(activeScore, and(eq(activeScore.jobId, jobs.id), eq(activeScore.active, true)))
+      .leftJoin(jobDecisions, eq(jobDecisions.jobId, jobs.id))
+      .where(where)
+      .orderBy(...this.orderByFor(filter.sort))
       .limit(filter.limit)
+      .offset(filter.offset)
       .all();
-    return rows.map(jobRowFromRecord);
+
+    const countRows = this.ctx.db
+      .select({ n: count() })
+      .from(jobs)
+      .leftJoin(
+        filterResults,
+        and(eq(filterResults.jobId, jobs.id), eq(filterResults.active, true)),
+      )
+      .leftJoin(activeScore, and(eq(activeScore.jobId, jobs.id), eq(activeScore.active, true)))
+      .leftJoin(jobDecisions, eq(jobDecisions.jobId, jobs.id))
+      .where(where)
+      .all();
+
+    return {
+      rows: rows.map((row) => jobRowFromRecord(row.job)),
+      total: countRows[0]?.n ?? 0,
+    };
   }
 
   /**
@@ -704,7 +750,7 @@ export class JobRepository {
   }
 
   // -------------------------------------------------------------------------
-  // Private helpers — back `listByState`. Kept small + focused so each
+  // Private helpers — back `listPage`. Kept small + focused so each
   // per-state case stays one statement.
   // -------------------------------------------------------------------------
 
@@ -714,10 +760,7 @@ export class JobRepository {
    * (the runtime configuration enables this); the service layer
    * normalises the input to lowercase before reaching us.
    */
-  private pushTextRefinements(
-    conditions: Array<ReturnType<typeof eq>>,
-    filter: JobListRowFilter,
-  ): void {
+  private pushTextRefinements(conditions: SQL[], filter: JobListPageFilter): void {
     if (filter.company !== undefined && filter.company.length > 0) {
       conditions.push(like(jobs.company, `%${filter.company}%`));
     }
@@ -727,131 +770,87 @@ export class JobRepository {
   }
 
   /**
-   * Collect the set of job IDs that match the per-state semantics.
+   * The predicate that selects the jobs of one `JobListState`.
    *
-   * Returns `null` when no ID filter is needed (the `all` state, which
-   * wants every job), `[]` when no job matches the state
-   * (short-circuit), or a concrete list otherwise.
+   * The joins already restrict `filter_results` to the active row and
+   * `active_score` to the active score row, so the predicate only has to
+   * name the outcome.
    */
-  private async jobIdsForState(
-    state: Exclude<JobListState, 'failed'>,
-    filter: JobListRowFilter,
-  ): Promise<readonly number[] | null> {
-    const runScope = await this.jobIdsForRun(filter.runId);
-
+  private jobStatePredicate(state: Exclude<JobListState, 'failed'>): SQL | undefined {
     switch (state) {
       case 'all':
-        return null;
-      case 'scored':
-        return this.applyRunScope(this.activeSuccessfulScoreJobIds(filter.minScore), runScope);
+        return undefined;
       case 'accepted':
-        return this.applyRunScope(this.activeFilterOutcomeJobIds('accepted'), runScope);
+        return eq(filterResults.overallOutcome, 'accepted');
       case 'rejected':
-        return this.applyRunScope(this.activeFilterOutcomeJobIds('rejected'), runScope);
-      case 'unscored': {
-        const acceptedIds = new Set(this.activeFilterOutcomeJobIds('accepted'));
-        const scoredIds = new Set(this.activeSuccessfulScoreJobIds(undefined));
-        const result: number[] = [];
-        for (const id of acceptedIds) {
-          if (!scoredIds.has(id)) result.push(id);
-        }
-        return this.applyRunScope(result, runScope);
-      }
-      case 'partial':
-        return this.applyRunScope(this.jobsByExtractionStatus('partial'), runScope);
+        return eq(filterResults.overallOutcome, 'rejected');
       case 'filter-errors':
-        return this.applyRunScope(this.activeFilterOutcomeJobIds('error'), runScope);
+        return eq(filterResults.overallOutcome, 'error');
+      case 'scored':
+        return eq(activeScore.success, true);
       case 'scoring-errors':
-        return this.applyRunScope(this.activeFailedScoreJobIds(), runScope);
-      default: {
-        const exhaustive: never = state;
-        void exhaustive;
-        return [];
-      }
+        return eq(activeScore.success, false);
+      case 'unscored':
+        return and(
+          eq(filterResults.overallOutcome, 'accepted'),
+          or(isNull(activeScore.id), eq(activeScore.success, false)),
+        );
+      case 'partial':
+        return eq(jobs.extractionStatus, 'partial');
     }
   }
 
-  /** Job IDs discovered in `runId`, or `null` when no scope is set. */
-  private async jobIdsForRun(runId: number | undefined): Promise<readonly number[] | null> {
-    if (runId === undefined) return null;
-    const rows = this.ctx.db
-      .selectDistinct({ jobId: discoveryEvents.jobId })
-      .from(discoveryEvents)
-      .where(eq(discoveryEvents.pipelineRunId, runId))
-      .all();
-    return rows.map((r) => r.jobId);
+  /** The jobs discovered in `runId`. */
+  private runPredicate(runId: number): SQL {
+    return exists(
+      this.ctx.db
+        .select({ one: sql`1` })
+        .from(discoveryEvents)
+        .where(and(eq(discoveryEvents.jobId, jobs.id), eq(discoveryEvents.pipelineRunId, runId))),
+    );
   }
 
-  private applyRunScope(
-    ids: readonly number[],
-    runScope: readonly number[] | null,
-  ): readonly number[] {
-    if (runScope === null) return [...ids];
-    if (ids.length === 0) return [...ids];
-    const scope = new Set(runScope);
-    return ids.filter((id) => scope.has(id));
-  }
-
-  /** Job IDs whose latest active score result succeeded, optionally >= `minScore`. */
-  private activeSuccessfulScoreJobIds(minScore: number | undefined): readonly number[] {
-    const baseConditions = [eq(scoreResults.active, true), eq(scoreResults.success, true)];
-    const where =
-      minScore === undefined
-        ? and(...baseConditions)
-        : and(...baseConditions, gte(scoreResults.overallScore, minScore));
-    const rows = this.ctx.db
-      .select({ jobId: scoreResults.jobId })
-      .from(scoreResults)
-      .where(where)
-      .all();
-    return rows.map((r) => r.jobId);
-  }
-
-  /** Job IDs whose latest active filter result has the supplied outcome. */
-  private activeFilterOutcomeJobIds(outcome: 'accepted' | 'rejected' | 'error'): readonly number[] {
-    const rows = this.ctx.db
-      .select({ jobId: filterResults.jobId })
-      .from(filterResults)
-      .where(and(eq(filterResults.active, true), eq(filterResults.overallOutcome, outcome)))
-      .all();
-    return rows.map((r) => r.jobId);
-  }
-
-  /** Job IDs whose canonical row carries the supplied extraction status. */
-  private jobsByExtractionStatus(status: ExtractionStatus): readonly number[] {
-    const rows = this.ctx.db
-      .select({ id: jobs.id })
-      .from(jobs)
-      .where(eq(jobs.extractionStatus, status))
-      .all();
-    return rows.map((r) => r.id);
-  }
-
-  /** Job IDs whose latest active score result failed (success=false). */
-  private activeFailedScoreJobIds(): readonly number[] {
-    const rows = this.ctx.db
-      .select({ jobId: scoreResults.jobId })
-      .from(scoreResults)
-      .where(and(eq(scoreResults.active, true), eq(scoreResults.success, false)))
-      .all();
-    return rows.map((r) => r.jobId);
+  /** The `ORDER BY` for each sort, always ending with the stable job id. */
+  private orderByFor(sort: JobListSort): SQL[] {
+    switch (sort) {
+      case 'newest':
+        return [desc(jobs.firstDiscoveryTimestamp), asc(jobs.id)];
+      case 'oldest':
+        return [asc(jobs.firstDiscoveryTimestamp), asc(jobs.id)];
+      case 'company':
+        return [asc(sql`lower(${jobs.company})`), asc(jobs.id)];
+      case 'score':
+        return [
+          asc(sql`${successfulScoreExpression} IS NULL`),
+          desc(successfulScoreExpression),
+          asc(jobs.id),
+        ];
+    }
   }
 }
 
 /**
- * Filter shape consumed by `JobRepository.listByState`. Lives next to the repository method so the SQL layer
- * can read + apply refinements without the service layer re-marshalling.
+ * Filter shape consumed by `JobRepository.listPage`.
  *
  * `company` and `location` are expected to be already lowercased by the
- * service layer (case-insensitive substring match). `minScore` only
- * applies to states that filter against the score table (`scored`,
- * plus `all` when supplied).
+ * service layer (case-insensitive substring match). `minScore` only matches
+ * jobs with an active successful score.
  */
-interface JobListRowFilter {
-  readonly state: JobListState;
+export interface JobListPageFilter {
+  readonly state: Exclude<JobListState, 'failed'>;
   readonly limit: number;
+  readonly offset: number;
   readonly minScore?: number;
   readonly company?: string;
   readonly location?: string;
   readonly runId?: number;
+  readonly query?: string;
+  readonly sort: JobListSort;
+  readonly triage?: JobListTriageFilter;
+}
+
+/** One page of job rows plus the number of rows the filters match. */
+export interface JobListPage {
+  readonly rows: readonly JobRow[];
+  readonly total: number;
 }

@@ -15,6 +15,9 @@
 export {
   INSPECTION_SCHEMA_VERSION,
   JOB_LIST_STATES,
+  JOB_LIST_SORTS,
+  JOB_LIST_TRIAGE_FILTERS,
+  MAX_JOB_LIST_QUERY_LENGTH,
   type ColumnSpec,
   type InspectionSchemaVersion,
   type JobListResult,
@@ -28,8 +31,10 @@ export {
   type JobListRowScored,
   type JobListRowScoringErrors,
   type JobListRowUnscored,
-  type JobListSortKey,
+  type JobListSort,
   type JobListState,
+  type JobListTriageFilter,
+  type JobListDecision,
   type JobShowPayload,
   type PipelineRunSearchExecutionRow,
   type RunListRow,
@@ -76,7 +81,6 @@ export {
 
 export {
   JobsListService,
-  sortJobListRows,
   type JobsListInput,
   type JobsListServiceOptions,
 } from './services/jobs-list-service.js';

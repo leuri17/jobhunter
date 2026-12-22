@@ -171,12 +171,22 @@ describe('JobsListService', () => {
     harness.cleanup();
   });
 
-  it('returns the 2 scored jobs in score-DESC order for the scored view', async () => {
+  it('returns the 2 scored jobs for the scored view', async () => {
     const result = await service.list({ state: 'scored' });
     expect(result.state).toBe('scored');
     expect(result.rows).toHaveLength(2);
+    expect(result.returned).toBe(2);
+    expect(result.total).toBe(2);
+    expect(result.offset).toBe(0);
+    for (const row of result.rows) {
+      expect(row.state).toBe('scored');
+    }
+  });
+
+  it('orders the scored view by score when the sort asks for it', async () => {
+    const result = await service.list({ state: 'scored', sort: 'score' });
+    expect(result.rows).toHaveLength(2);
     // First row is the higher-scoring job (95).
-    expect(result.rows[0]?.state).toBe('scored');
     if (result.rows[0]?.state === 'scored') {
       expect(result.rows[0].overallScore).toBe(95);
       expect(result.rows[0].displayScore).toBe('95.0');
@@ -185,7 +195,6 @@ describe('JobsListService', () => {
       expect(result.rows[1].overallScore).toBe(85);
       expect(result.rows[1].displayScore).toBe('85.0');
     }
-    expect(result.returned).toBe(2);
   });
 
   it('returns the unfiltered complete job for the unscored view', async () => {
@@ -217,7 +226,7 @@ describe('JobsListService', () => {
     for (const row of result.rows) {
       expect(row.state).toBe('all');
       if (row.state === 'all') {
-        expect(row.score).not.toBe('—');
+        expect(row.score).not.toBeNull();
       }
     }
   });
@@ -316,7 +325,48 @@ describe('JobsListService', () => {
       company: 'example',
       location: 'rotterdam',
       runId: null,
+      query: null,
+      sort: 'newest',
+      triage: null,
     });
+  });
+
+  it('throws InspectionValidationError("jobs_list_invalid_offset") for a negative offset', async () => {
+    await expect(service.list({ state: 'scored', offset: -1 })).rejects.toMatchObject({
+      code: 'jobs_list_invalid_offset',
+    });
+  });
+
+  it('throws InspectionValidationError("jobs_list_invalid_sort") for an unknown sort', async () => {
+    await expect(
+      service.list({ state: 'scored', sort: 'sideways' as 'newest' }),
+    ).rejects.toMatchObject({ code: 'jobs_list_invalid_sort' });
+  });
+
+  it('throws InspectionValidationError("jobs_list_invalid_query") for an over-long query', async () => {
+    await expect(service.list({ state: 'scored', query: 'x'.repeat(121) })).rejects.toMatchObject({
+      code: 'jobs_list_invalid_query',
+    });
+  });
+
+  it('throws InspectionValidationError("jobs_list_invalid_triage") for an unknown triage filter', async () => {
+    await expect(
+      service.list({ state: 'scored', triage: 'maybe' as 'saved' }),
+    ).rejects.toMatchObject({ code: 'jobs_list_invalid_triage' });
+  });
+
+  it('pages the rows and reports the total', async () => {
+    const first = await service.list({ state: 'all', limit: 2, offset: 0 });
+    const second = await service.list({ state: 'all', limit: 2, offset: 2 });
+    expect(first.rows).toHaveLength(2);
+    expect(second.rows).toHaveLength(2);
+    expect(first.total).toBe(5);
+    expect(second.total).toBe(5);
+    expect(second.offset).toBe(2);
+    const firstIds = first.rows.map((row) => row.id);
+    for (const row of second.rows) {
+      expect(firstIds).not.toContain(row.id);
+    }
   });
 
   it('returns all 5 jobs without refinements for the allJobs view', async () => {

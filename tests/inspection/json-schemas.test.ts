@@ -36,6 +36,9 @@ import {
 const TS = '2026-08-20T10:00:00.000Z';
 const TS2 = '2026-08-20T10:30:00.000Z';
 
+/** A job without a triage decision. */
+const DECISION = { status: null, seen: false, hasNote: false } as const;
+
 /** Fixture for one `JobListRow` of every documented state. */
 const ROW_BY_STATE = {
   all: {
@@ -46,7 +49,9 @@ const ROW_BY_STATE = {
     extraction: 'complete' as const,
     filter: 'accepted' as const,
     scoreStatus: 'complete' as const,
-    score: '85.0',
+    score: 85,
+    displayScore: '85.0',
+    decision: DECISION,
     title: 'Senior Engineer',
     company: 'Acme',
     location: 'Rotterdam',
@@ -62,6 +67,7 @@ const ROW_BY_STATE = {
     location: 'Amsterdam',
     overallScore: 92,
     displayScore: '92.0',
+    decision: DECISION,
     firstDiscoveredAt: TS,
   },
   accepted: {
@@ -73,6 +79,9 @@ const ROW_BY_STATE = {
     company: 'Gamma',
     location: 'Utrecht',
     scoreStatus: 'complete' as const,
+    score: 85,
+    displayScore: '85.0',
+    decision: DECISION,
     filteredAt: TS,
   },
   rejected: {
@@ -84,6 +93,9 @@ const ROW_BY_STATE = {
     company: 'Delta',
     location: 'Eindhoven',
     scoreStatus: 'skipped' as const,
+    score: null,
+    displayScore: null,
+    decision: DECISION,
     rejectionReason: 'location_mismatch',
     filteredAt: TS,
   },
@@ -96,6 +108,9 @@ const ROW_BY_STATE = {
     company: 'Epsilon',
     location: 'Rotterdam',
     scoringStatus: 'pending' as const,
+    score: null,
+    displayScore: null,
+    decision: DECISION,
     lastAttemptAt: null,
   },
   partial: {
@@ -106,6 +121,9 @@ const ROW_BY_STATE = {
     availableTitle: 'Senior Engineer (partial)',
     missingFields: ['description'],
     errorCode: 'partial_extraction',
+    score: null,
+    displayScore: null,
+    decision: DECISION,
     discoveredAt: TS,
   },
   failed: {
@@ -126,6 +144,9 @@ const ROW_BY_STATE = {
     title: 'Platform Engineer',
     company: 'Zeta',
     errorCode: 'filter_runtime_error',
+    score: null,
+    displayScore: null,
+    decision: DECISION,
     lastAttemptAt: TS,
   },
   'scoring-errors': {
@@ -137,6 +158,9 @@ const ROW_BY_STATE = {
     company: 'Eta',
     errorCode: 'ai_provider_request_failed',
     attempts: 3,
+    score: null,
+    displayScore: null,
+    decision: DECISION,
     lastAttemptAt: TS,
   },
 } as const;
@@ -150,8 +174,13 @@ const jobListEnvelope = (state: keyof typeof ROW_BY_STATE) => ({
     company: null,
     location: null,
     runId: null,
+    query: null,
+    sort: 'newest' as const,
+    triage: null,
   },
   limit: 50,
+  offset: 0,
+  total: 1,
   returned: 1,
   jobs: [ROW_BY_STATE[state]],
 });
