@@ -1,200 +1,297 @@
-import { createRoute } from '@tanstack/react-router';
-import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { createFileRoute, useNavigate } from '@tanstack/react-router';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { Button } from '@/components/ui/button';
-import type { JobListRow, JobListState } from '@/lib/types';
-import { Route as rootRoute } from './__root';
+import { Skeleton } from '@/components/ui/skeleton';
+import { PageHeader, PageHeaderTitle } from '@/components/shared/layout/page-header';
+import { ListErrorState, ListSkeleton } from '@/components/shared/ui/list-states';
+import { JobDetailDrawer } from '@/components/shared/features/jobs/job-detail-drawer';
+import { JobListTable } from '@/components/shared/features/jobs/job-list-table';
+import {
+  toJobRowViewModel,
+  type JobRowViewModel,
+} from '@/components/shared/features/jobs/job-row-view-model';
+import { JobsEmptyState } from '@/components/shared/features/jobs/jobs-list-states';
+import { JobsToolbar, type NavigateOptions } from '@/components/shared/features/jobs/jobs-toolbar';
+import {
+  JobsSearchSchema,
+  buildJobsSearch,
+  toRouterSearch,
+  type JobsSearch,
+  type JobsSearchPatch,
+} from '@/components/shared/features/jobs/jobs-search-schema';
+import type { ListJobsParams } from '@/lib/types';
 
-// Jobs (`/jobs`). Renders a filterable job list with state chips,
-// optional `minScore` filter, a side drawer for the selected job's
-// detail payload, and a per-row "reeval" button that triggers
-// reevaluation scoped to that job. Data is fetched through TanStack
-// Query against the typed sidecar API client.
-export const Route = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/jobs',
-  component: JobsPage,
+const PAGE_SIZE = 50;
+const SUBTITLE = 'Jobs your filters accepted, and the ones you decided about.';
+
+export const Route = createFileRoute('/jobs')({
+  validateSearch: (search) => JobsSearchSchema.parse(search),
+  component: JobsRoute,
+  pendingComponent: JobsSkeleton,
 });
 
-// State filter chips. Subset of `JobListState` — partial/filter-error/
-// scoring-error rows are rendered as their inspection views in Phase F;
-// we expose the six high-level states users care about most.
-const STATE_CHIPS: readonly JobListState[] = [
-  'all',
-  'scored',
-  'accepted',
-  'rejected',
-  'unscored',
-  'failed',
-];
-type StateChip = (typeof STATE_CHIPS)[number];
-
-// Render-time projection of the `JobListRow` discriminated union.
-// The union has genuinely different shapes per variant: only `scored`
-// carries `overallScore`, and `failed`/`partial` rows don't have
-// title/company/location at all. We project to a flat nullable shape
-// so the table renders uniformly, returning `null` for variants that
-// don't fit (which we then filter out before rendering).
-interface JobRow {
-  readonly id: string;
-  readonly internalId: number;
-  readonly title: string | null;
-  readonly company: string | null;
-  readonly location: string | null;
-  readonly score: number | null;
-}
-
-function toRow(j: JobListRow): JobRow | null {
-  switch (j.state) {
-    case 'scored':
-      return {
-        id: j.id,
-        internalId: j.internalId,
-        title: j.title,
-        company: j.company,
-        location: j.location,
-        score: j.overallScore,
-      };
-    case 'accepted':
-    case 'rejected':
-    case 'unscored':
-    case 'all':
-      return {
-        id: j.id,
-        internalId: j.internalId,
-        title: j.title,
-        company: j.company,
-        location: j.location,
-        score: null,
-      };
-    case 'partial':
-      // Partial-extraction rows use `availableTitle` (and have no
-      // company/location). Not yet supported in the table view.
-      return null;
-    case 'filter-errors':
-    case 'scoring-errors':
-      // Error-state rows lack a `location` field. Not yet supported
-      // in the table view; surfaced through inspection panels in Phase F.
-      return null;
-    case 'failed':
-      // Search-level errors have no job identity (`errorId`, not `id`).
-      return null;
-  }
-}
-
-function JobsPage() {
-  const [state, setState] = useState<StateChip>('scored');
-  const [minScore, setMinScore] = useState('');
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-
-  const queryClient = useQueryClient();
-  const jobs = useQuery({
-    queryKey: ['jobs', state, minScore],
-    queryFn: () =>
-      api.listJobs({
-        state,
-        limit: 100,
-        ...(minScore !== '' ? { minScore: Number(minScore) } : {}),
-      }),
-  });
-  const detail = useQuery({
-    queryKey: ['job', selectedId],
-    queryFn: () => api.getJob(selectedId as string),
-    enabled: selectedId !== null,
-  });
-  const reeval = useMutation({
-    mutationFn: (jobId: number) =>
-      api.reevaluateJobs({ scope: 'job', jobId, confirmScoring: false }),
-    onSuccess: () => {
-      // The reeval result is visible on both /jobs (this page) and
-      // /runs (the per-run jobsScored count). Invalidate both keys so
-      // navigating to /runs reflects the new count without a manual
-      // remount.
-      void queryClient.invalidateQueries({ queryKey: ['jobs'] });
-      void queryClient.invalidateQueries({ queryKey: ['runs'] });
+function JobsRoute() {
+  const search = Route.useSearch();
+  const navigate = useNavigate();
+  const onNavigate = useCallback(
+    (patch: JobsSearchPatch, options?: NavigateOptions) => {
+      void navigate({
+        to: '/jobs',
+        search: (previous: JobsSearchPatch) =>
+          toRouterSearch(buildJobsSearch({ ...previous, ...patch })),
+        ...(options?.replace === true ? { replace: true } : {}),
+      });
     },
+    [navigate],
+  );
+  return <JobsPage search={search} onNavigate={onNavigate} />;
+}
+
+function listParams(search: JobsSearch): ListJobsParams {
+  return {
+    state: search.state,
+    limit: PAGE_SIZE,
+    page: search.page,
+    sort: search.sort,
+    ...(search.q !== undefined ? { q: search.q } : {}),
+    ...(search.run !== undefined ? { run: search.run } : {}),
+    ...(search.triage !== undefined ? { triage: search.triage } : {}),
+    ...(search.minScore !== undefined ? { minScore: search.minScore } : {}),
+  };
+}
+
+export interface JobsPageProps {
+  readonly search: JobsSearch;
+  readonly onNavigate: (patch: JobsSearchPatch, options?: NavigateOptions) => void;
+}
+
+interface JobsPagerProps {
+  readonly offset: number;
+  readonly returned: number;
+  readonly total: number;
+  readonly page: number;
+  readonly lastPage: number;
+  readonly onNavigate: (patch: JobsSearchPatch) => void;
+}
+
+function JobsPager({ offset, returned, total, page, lastPage, onNavigate }: JobsPagerProps) {
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center justify-between gap-4">
+        <p className="text-sm text-muted-foreground">
+          {`${total === 0 ? 0 : offset + 1}–${offset + returned} of ${total}`}
+        </p>
+        <div className="flex gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page <= 1}
+            onClick={() => onNavigate({ page: page - 1 })}
+          >
+            Previous
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={page >= lastPage}
+            onClick={() => onNavigate({ page: page + 1 })}
+          >
+            Next
+          </Button>
+        </div>
+      </div>
+      <p className="text-xs text-muted-foreground">
+        j/k move · Enter open · x select · s save · a applied · h hide · c clear · / search · Esc
+        clear selection
+      </p>
+    </div>
+  );
+}
+
+export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
+  const onNavigate = useCallback(
+    (patch: JobsSearchPatch, options?: NavigateOptions) => {
+      // A minimum score only means something in the scored view.
+      const next =
+        patch.state !== undefined && patch.state !== 'scored' && search.minScore !== undefined
+          ? { ...patch, minScore: undefined }
+          : patch;
+      if (options === undefined) navigateProp(next);
+      else navigateProp(next, options);
+    },
+    [navigateProp, search.minScore],
+  );
+
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const lastToggledRef = useRef<number | null>(null);
+  const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
+  const [openJobId, setOpenJobId] = useState<string | null>(null);
+  const [announcement, setAnnouncement] = useState('');
+
+  const searchKey = JSON.stringify(search);
+  useEffect(() => {
+    setSelected(new Set());
+    lastToggledRef.current = null;
+  }, [searchKey]);
+
+  const list = useQuery({
+    queryKey: ['jobs', search],
+    queryFn: () => api.listJobs(listParams(search)),
+    enabled: search.state !== 'failed',
   });
+
+  const rows = useMemo(
+    () => (list.data?.jobs ?? []).map((row) => toJobRowViewModel(row)),
+    [list.data],
+  );
+  const total = list.data?.total ?? 0;
+  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const empty = list.isSuccess && rows.length === 0;
+  const hasFilters =
+    search.q !== undefined ||
+    search.run !== undefined ||
+    search.triage !== undefined ||
+    search.minScore !== undefined;
+
+  const probe = useQuery({
+    queryKey: ['jobs', 'probe', 'all'],
+    queryFn: () => api.listJobs({ state: 'all', limit: 1 }),
+    enabled: empty && (search.state !== 'all' || hasFilters),
+  });
+  const allTotal = search.state === 'all' && !hasFilters ? total : (probe.data?.total ?? null);
+
+  useEffect(() => {
+    if (list.data === undefined) return;
+    const count = list.data.total;
+    setAnnouncement(`${count} ${count === 1 ? 'job' : 'jobs'}, page ${search.page} of ${lastPage}`);
+  }, [list.data, search.page, lastPage]);
+
+  useEffect(() => {
+    if (list.data === undefined) return;
+    if (list.data.jobs.length === 0 && list.data.total > 0 && search.page > lastPage) {
+      onNavigate({ page: lastPage }, { replace: true });
+    }
+  }, [list.data, lastPage, onNavigate, search.page]);
+
+  const rowIds = useMemo(
+    () =>
+      rows
+        .filter(
+          (row): row is Exclude<JobRowViewModel, { kind: 'excluded' }> => row.kind !== 'excluded',
+        )
+        .map((row) => row.internalId),
+    [rows],
+  );
+
+  const toggleRow = useCallback(
+    (internalId: number, shiftKey: boolean) => {
+      const anchor = lastToggledRef.current;
+      lastToggledRef.current = internalId;
+      setSelected((current) => {
+        const next = new Set(current);
+        const from = anchor === null ? -1 : rowIds.indexOf(anchor);
+        const to = rowIds.indexOf(internalId);
+        if (shiftKey && from !== -1 && to !== -1) {
+          for (const id of rowIds.slice(Math.min(from, to), Math.max(from, to) + 1)) next.add(id);
+          return next;
+        }
+        if (next.has(internalId)) next.delete(internalId);
+        else next.add(internalId);
+        return next;
+      });
+    },
+    [rowIds],
+  );
+
+  const toggleAll = useCallback(() => {
+    setSelected((current) =>
+      rowIds.length > 0 && rowIds.every((id) => current.has(id)) ? new Set() : new Set(rowIds),
+    );
+  }, [rowIds]);
+
+  const openRow = useCallback((row: JobRowViewModel) => {
+    if (row.kind === 'excluded') return;
+    setOpenJobId(row.id);
+  }, []);
+
+  const clearFilters = useCallback(() => {
+    onNavigate({ q: undefined, run: undefined, triage: undefined, minScore: undefined, page: 1 });
+  }, [onNavigate]);
+
+  let content: ReactNode;
+  if (search.state === 'failed') {
+    content = <JobsEmptyState search={search} allTotal={null} onClearFilters={clearFilters} />;
+  } else if (list.isPending) {
+    content = <ListSkeleton rows={8} />;
+  } else if (list.isError) {
+    content = (
+      <ListErrorState
+        title="Couldn't load your jobs"
+        description="The job list didn't load, so JobHunter can't show your jobs."
+        onRetry={() => void list.refetch()}
+      />
+    );
+  } else if (empty) {
+    content =
+      allTotal === null ? (
+        <ListSkeleton rows={3} />
+      ) : (
+        <JobsEmptyState search={search} allTotal={allTotal} onClearFilters={clearFilters} />
+      );
+  } else {
+    content = (
+      <>
+        <JobListTable
+          rows={rows}
+          state={search.state}
+          selected={selected}
+          onOpen={openRow}
+          onToggleRow={toggleRow}
+          onToggleAll={toggleAll}
+        />
+        <JobsPager
+          offset={list.data?.offset ?? 0}
+          returned={list.data?.returned ?? 0}
+          total={total}
+          page={search.page}
+          lastPage={lastPage}
+          onNavigate={onNavigate}
+        />
+      </>
+    );
+  }
 
   return (
-    <div className="p-8 space-y-4">
-      <h1 className="text-3xl font-bold">Jobs</h1>
+    <div className="flex flex-col gap-6">
+      <PageHeader>
+        <PageHeaderTitle subtitle={SUBTITLE}>Jobs</PageHeaderTitle>
+      </PageHeader>
 
-      <div className="flex gap-2 flex-wrap items-center">
-        {STATE_CHIPS.map((s) => (
-          <button
-            key={s}
-            onClick={() => setState(s)}
-            className={`rounded-full border border-border px-3 py-1 text-sm ${
-              state === s ? 'bg-primary text-primary-foreground' : 'bg-card'
-            }`}
-          >
-            {s}
-          </button>
-        ))}
-        <input
-          type="number"
-          placeholder="min score"
-          value={minScore}
-          onChange={(e) => setMinScore(e.target.value)}
-          className="ml-4 rounded border border-border bg-card px-2 py-1 text-sm"
-        />
-      </div>
+      <JobsToolbar search={search} onNavigate={onNavigate} searchInputRef={searchInputRef} />
 
-      {jobs.data === undefined ? (
-        <p className="text-zinc-500">loading…</p>
-      ) : (
-        <table className="w-full text-sm">
-          <thead className="text-left text-zinc-400">
-            <tr>
-              <th className="py-2">Title</th>
-              <th>Company</th>
-              <th>Location</th>
-              <th>Score</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {jobs.data.jobs.map((j) => {
-              const row = toRow(j);
-              if (row === null) return null;
-              return (
-                <tr
-                  key={row.id}
-                  className="border-t border-border hover:bg-card/50 cursor-pointer"
-                  onClick={() => setSelectedId(row.id)}
-                >
-                  <td className="py-2">{row.title ?? '(untitled)'}</td>
-                  <td>{row.company ?? '(unknown)'}</td>
-                  <td>{row.location ?? '(unknown)'}</td>
-                  <td className="font-mono">{row.score ?? '—'}</td>
-                  <td>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        reeval.mutate(row.internalId);
-                      }}
-                    >
-                      reeval
-                    </Button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      {content}
+
+      <p role="status" data-testid="jobs-live-region" className="sr-only">
+        {announcement}
+      </p>
+
+      {openJobId !== null && (
+        <JobDetailDrawer jobId={openJobId} onClose={() => setOpenJobId(null)} />
       )}
+    </div>
+  );
+}
 
-      {selectedId !== null && (
-        <div className="fixed inset-y-0 right-0 w-1/2 bg-zinc-900 border-l border-border p-6 overflow-auto">
-          <button className="mb-4 text-sm" onClick={() => setSelectedId(null)}>
-            close
-          </button>
-          <pre className="text-xs">{JSON.stringify(detail.data, null, 2)}</pre>
-        </div>
-      )}
+export function JobsSkeleton() {
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader>
+        <PageHeaderTitle subtitle={SUBTITLE}>Jobs</PageHeaderTitle>
+      </PageHeader>
+      <Skeleton className="h-8 w-full" />
+      <ListSkeleton rows={8} />
     </div>
   );
 }

@@ -75,14 +75,25 @@ export function tabForState(state: JobState): JobsTab {
 }
 
 /**
- * Drop every default so the untouched view is a clean `/jobs` and a change
- * writes only what differs.
+ * The search a link or a navigation writes. The router's types ask for the
+ * full validated shape, while the URL must only carry what differs from the
+ * defaults — `validateSearch` fills the rest back in on the next parse.
  */
-export function buildJobsSearch(next: JobsSearch): JobsSearchPatch {
+export function toRouterSearch(patch: JobsSearchPatch): JobsSearch {
+  return patch as JobsSearch;
+}
+
+/**
+ * Drop every default so the untouched view is a clean `/jobs` and a change
+ * writes only what differs. A missing key counts as its default, so a partial
+ * search (what the router hands a navigation) never writes `undefined` into the
+ * URL.
+ */
+export function buildJobsSearch(next: JobsSearchPatch): JobsSearchPatch {
   const out: JobsSearchPatch = {};
-  if (next.state !== DEFAULT_STATE) out.state = next.state;
-  if (next.sort !== DEFAULT_SORT) out.sort = next.sort;
-  if (next.page !== DEFAULT_PAGE) out.page = next.page;
+  if (next.state !== undefined && next.state !== DEFAULT_STATE) out.state = next.state;
+  if (next.sort !== undefined && next.sort !== DEFAULT_SORT) out.sort = next.sort;
+  if (next.page !== undefined && next.page !== DEFAULT_PAGE) out.page = next.page;
   if (next.q !== undefined) out.q = next.q;
   if (next.run !== undefined) out.run = next.run;
   if (next.triage !== undefined) out.triage = next.triage;

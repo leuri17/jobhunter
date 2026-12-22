@@ -1,0 +1,244 @@
+// @vitest-environment happy-dom
+import type { ReactNode } from 'react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { JobListRow } from '@/lib/types';
+import type { GetJobResponse, ListJobsResponse } from '@/lib/types';
+import type { JobsSearch } from '@/components/shared/features/jobs/jobs-search-schema';
+
+const { linkProps } = vi.hoisted(() => ({
+  linkProps: [] as { to: string | undefined; search: unknown }[],
+}));
+
+vi.mock('@tanstack/react-router', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@tanstack/react-router')>();
+  return {
+    ...actual,
+    createFileRoute: () => (options: unknown) => options,
+    Link: ({ to, search, children }: { to?: string; search?: unknown; children?: ReactNode }) => {
+      linkProps.push({ to, search });
+      return <a href={to ?? '#'}>{children}</a>;
+    },
+  };
+});
+
+vi.mock('@/components/ui/toast', () => ({ toast: { add: vi.fn() } }));
+
+vi.mock('@/lib/api', () => ({
+  ApiError: class extends Error {
+    constructor(
+      public readonly status: number,
+      public readonly code: string,
+      message: string,
+    ) {
+      super(message);
+    }
+  },
+  api: {
+    listJobs: vi.fn(),
+    getJob: vi.fn(),
+  },
+}));
+
+const { api } = await import('@/lib/api');
+const { JobsPage } = await import('./jobs');
+
+const DECISION = { status: null, seen: false, hasNote: false } as const;
+
+function acceptedRow(id: number, title: string): JobListRow {
+  return {
+    state: 'accepted',
+    id: `job_${id}`,
+    internalId: id,
+    sourceJobId: `src-${id}`,
+    title,
+    company: 'Canonical Corp',
+    location: 'Berlin',
+    scoreStatus: 'complete',
+    filteredAt: '2026-12-19T12:00:00.000Z',
+    firstDiscoveredAt: '2026-12-19T12:00:00.000Z',
+    score: 82,
+    displayScore: '82.0',
+    decision: DECISION,
+    extraction: 'complete',
+  };
+}
+
+function listResponse(
+  jobs: readonly JobListRow[],
+  overrides: Partial<ListJobsResponse> = {},
+): ListJobsResponse {
+  return {
+    schemaVersion: 1,
+    state: 'accepted',
+    limit: 50,
+    offset: 0,
+    total: jobs.length,
+    returned: jobs.length,
+    jobs,
+    ...overrides,
+  };
+}
+
+const ROWS = [acceptedRow(1, 'Senior Frontend Engineer'), acceptedRow(2, 'Platform Engineer')];
+
+let allTotal = 2;
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  linkProps.length = 0;
+  allTotal = 2;
+  vi.mocked(api.listJobs).mockImplementation((params) => {
+    if (params.state === 'all') {
+      return Promise.resolve(listResponse([], { state: 'all', total: allTotal }));
+    }
+    return Promise.resolve(listResponse(ROWS));
+  });
+  vi.mocked(api.getJob).mockResolvedValue({
+    schemaVersion: 1,
+    id: 'job_1',
+    title: 'Senior Frontend Engineer',
+  } as unknown as GetJobResponse);
+});
+
+afterEach(cleanup);
+
+function renderPage(search: Partial<JobsSearch> = {}) {
+  const onNavigate = vi.fn();
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+  });
+  render(
+    <QueryClientProvider client={queryClient}>
+      <JobsPage
+        search={{ state: 'accepted', sort: 'newest', page: 1, ...search }}
+        onNavigate={onNavigate}
+      />
+    </QueryClientProvider>,
+  );
+  return { onNavigate };
+}
+
+describe('JobsPage', () => {
+  it('asks for the accepted view, newest first, page 1', async () => {
+    renderPage();
+    await waitFor(() => expect(api.listJobs).toHaveBeenCalled());
+    expect(api.listJobs).toHaveBeenCalledWith({
+      state: 'accepted',
+      limit: 50,
+      page: 1,
+      sort: 'newest',
+    });
+  });
+
+  it('renders the rows, the pager and the shortcut hint', async () => {
+    renderPage();
+    expect(await screen.findByText('Senior Frontend Engineer')).toBeDefined();
+    expect(screen.getByText('Platform Engineer')).toBeDefined();
+    expect(screen.getByText('1–2 of 2')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Previous' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Next' })).toHaveProperty('disabled', true);
+    expect(screen.getByText(/j\/k move/)).toBeDefined();
+  });
+
+  it('announces the result count', async () => {
+    renderPage();
+    await screen.findByText('Senior Frontend Engineer');
+    expect(screen.getByTestId('jobs-live-region').textContent).toContain('2 jobs, page 1 of 1');
+  });
+
+  it('switches tabs by writing the URL', async () => {
+    const { onNavigate } = renderPage();
+    await screen.findByText('Senior Frontend Engineer');
+    fireEvent.click(screen.getByRole('tab', { name: 'Problems' }));
+    expect(onNavigate).toHaveBeenCalledWith({ state: 'partial', page: 1 });
+  });
+
+  it('clears the minimum score when the view changes', async () => {
+    const { onNavigate } = renderPage({ state: 'scored', minScore: 70 });
+    await screen.findByRole('spinbutton', { name: 'Minimum score' });
+    fireEvent.click(screen.getByRole('button', { name: 'Accepted' }));
+    expect(onNavigate).toHaveBeenCalledWith({
+      state: 'accepted',
+      page: 1,
+      minScore: undefined,
+    });
+  });
+
+  it('clamps a page past the end', async () => {
+    vi.mocked(api.listJobs).mockResolvedValue(
+      listResponse([], { offset: 200, total: 2, returned: 0 }),
+    );
+    const { onNavigate } = renderPage({ page: 5 });
+    await waitFor(() => expect(onNavigate).toHaveBeenCalledWith({ page: 1 }, { replace: true }));
+  });
+
+  it('says there are no jobs at all when the library is empty', async () => {
+    allTotal = 0;
+    vi.mocked(api.listJobs).mockImplementation((params) =>
+      Promise.resolve(
+        params.state === 'all'
+          ? listResponse([], { state: 'all', total: 0 })
+          : listResponse([], { total: 0 }),
+      ),
+    );
+    renderPage();
+    expect(await screen.findByText('No jobs yet')).toBeDefined();
+    expect(linkProps.some((link) => link.to === '/pipeline')).toBe(true);
+  });
+
+  it('says nothing was accepted when jobs exist', async () => {
+    allTotal = 12;
+    vi.mocked(api.listJobs).mockImplementation((params) =>
+      Promise.resolve(
+        params.state === 'all'
+          ? listResponse([], { state: 'all', total: 12 })
+          : listResponse([], { total: 0 }),
+      ),
+    );
+    renderPage();
+    expect(await screen.findByText('No accepted jobs')).toBeDefined();
+    expect(screen.queryByText('No jobs yet')).toBeNull();
+  });
+
+  it('offers to clear the filters when a filtered view is empty', async () => {
+    allTotal = 12;
+    vi.mocked(api.listJobs).mockImplementation((params) =>
+      Promise.resolve(
+        params.state === 'all'
+          ? listResponse([], { state: 'all', total: 12 })
+          : listResponse([], { total: 0 }),
+      ),
+    );
+    const { onNavigate } = renderPage({ q: 'senior' });
+    fireEvent.click(await screen.findByRole('button', { name: 'Clear filters' }));
+    expect(onNavigate).toHaveBeenCalledWith({
+      q: undefined,
+      run: undefined,
+      triage: undefined,
+      minScore: undefined,
+      page: 1,
+    });
+  });
+
+  it('explains state=failed without asking for a list', async () => {
+    renderPage({ state: 'failed' });
+    expect(await screen.findByText('Discovery errors belong to their run')).toBeDefined();
+    expect(api.listJobs).not.toHaveBeenCalled();
+  });
+
+  it('reports a load failure with a retry', async () => {
+    vi.mocked(api.listJobs).mockRejectedValue(new Error('boom'));
+    renderPage();
+    expect(await screen.findByText("Couldn't load your jobs")).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(api.listJobs).toHaveBeenCalledTimes(2));
+  });
+
+  it('opens the interim detail drawer from a row title', async () => {
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Senior Frontend Engineer' }));
+    await waitFor(() => expect(api.getJob).toHaveBeenCalledWith('job_1'));
+  });
+});
