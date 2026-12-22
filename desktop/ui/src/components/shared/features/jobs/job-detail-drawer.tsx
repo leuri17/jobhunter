@@ -47,9 +47,13 @@ export function JobDetailDrawer({
           Close
         </Button>
       </div>
-      <pre className="text-xs whitespace-pre-wrap">
-        {detail.data === undefined ? 'Loading…' : JSON.stringify(detail.data, null, 2)}
-      </pre>
+      {detail.isError ? (
+        <p className="text-sm text-muted-foreground">The job could not be loaded.</p>
+      ) : (
+        <pre className="text-xs whitespace-pre-wrap">
+          {detail.data === undefined ? 'Loading…' : JSON.stringify(detail.data, null, 2)}
+        </pre>
+      )}
     </aside>
   );
 }

@@ -1,6 +1,7 @@
 import type { JobListDecision, JobListRow } from '@jobhunter/core/inspection';
 
 import { describeRejectionReason } from '@/components/shared/features/filters/rejection-reasons';
+import type { JobVerdict } from '@/components/shared/ui/filter-verdict-badge';
 
 /**
  * One row of the Jobs list, flattened for rendering.
@@ -10,8 +11,6 @@ import { describeRejectionReason } from '@/components/shared/features/filters/re
  * is exhaustive over the `JobListRow` union, so a new row variant breaks the
  * build instead of being dropped from the page.
  */
-
-export type JobVerdict = 'accepted' | 'rejected' | 'error' | 'none';
 
 export type JobExtraction = 'complete' | 'partial' | 'failed';
 

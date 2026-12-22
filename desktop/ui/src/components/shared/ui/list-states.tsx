@@ -12,9 +12,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 /** The loading placeholder for a list of `rows` rows. */
 export function ListSkeleton({ rows = 8 }: { readonly rows?: number }) {
   return (
-    <div className="flex flex-col gap-2" aria-hidden>
+    <div className="flex flex-col gap-2">
+      <span className="sr-only">Loading…</span>
       {Array.from({ length: rows }, (_unused, index) => (
-        <Skeleton key={index} className="h-12 w-full" />
+        <Skeleton key={index} className="h-12 w-full" aria-hidden />
       ))}
     </div>
   );

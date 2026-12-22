@@ -99,13 +99,29 @@ export function JobsPage() {
 
   useEffect(() => {
     clearSelection();
-  }, [search.state, search.q, search.sort, search.page, search.run, search.triage, clearSelection]);
+  }, [
+    search.state,
+    search.q,
+    search.sort,
+    search.page,
+    search.run,
+    search.triage,
+    search.minScore,
+    clearSelection,
+  ]);
+
+  // The count and the action announcements live in two regions, so one never
+  // overwrites the other.
+  const countMessage =
+    jobs.data === undefined
+      ? ''
+      : `${jobs.data.total} jobs, page ${resolved.page} of ${Math.max(1, Math.ceil(jobs.data.total / PAGE_SIZE))}`;
 
   useEffect(() => {
-    if (jobs.data === undefined) return;
-    const pages = Math.max(1, Math.ceil(jobs.data.total / PAGE_SIZE));
-    setLiveMessage(`${jobs.data.total} jobs, page ${resolved.page} of ${pages}`);
-  }, [jobs.data, resolved.page]);
+    // The focused row index follows the list: a shorter list must not leave the
+    // shortcuts acting on a row that is gone.
+    setFocusedIndex((current) => Math.min(current, Math.max(rows.length - 1, 0)));
+  }, [rows.length]);
 
   useEffect(() => {
     if (selectedId !== null) return;
@@ -227,6 +243,9 @@ export function JobsPage() {
     <div className="flex flex-col gap-6">
       {header}
 
+      <p role="status" className="sr-only">
+        {countMessage}
+      </p>
       <p role="status" className="sr-only">
         {liveMessage}
       </p>

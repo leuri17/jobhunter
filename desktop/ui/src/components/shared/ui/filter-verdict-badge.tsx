@@ -2,7 +2,8 @@ import { CircleCheckIcon, CircleXIcon, TriangleAlertIcon } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { cn } from 'cn';
-import type { JobVerdict } from '@/components/shared/features/jobs/job-row-view-model';
+/** What the deterministic filters decided about a job. */
+export type JobVerdict = 'accepted' | 'rejected' | 'error' | 'none';
 
 const LABELS: Record<JobVerdict, string> = {
   accepted: 'Accepted',

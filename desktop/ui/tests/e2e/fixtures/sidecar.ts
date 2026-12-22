@@ -587,13 +587,41 @@ export async function buildFixtureSidecar(
       q?: string;
       triage?: string;
     };
-  }>('/api/jobs', async (req) => {
+  }>('/api/jobs', async (req, reply) => {
     const requested = req.query.state ?? 'accepted';
     const limit = req.query.limit !== undefined ? Number(req.query.limit) : 50;
     const page = req.query.page !== undefined ? Number(req.query.page) : 1;
+    if (!Number.isInteger(page) || page < 1) {
+      reply.status(400);
+      return {
+        schemaVersion: 1,
+        error: { code: 'jobs_list_invalid_page', message: 'page must be a positive integer.' },
+      };
+    }
     const size = Number.isFinite(limit) ? limit : 50;
-    const offset = Number.isFinite(page) && page > 1 ? (page - 1) * size : 0;
-    const matching = filterJobs(state.jobs, requested);
+    const offset = (page - 1) * size;
+
+    let matching = filterJobs(state.jobs, requested);
+    const query = req.query.q?.trim().toLowerCase();
+    if (query !== undefined && query.length > 0) {
+      matching = matching.filter(
+        (job) =>
+          job.title.toLowerCase().includes(query) ||
+          job.company.toLowerCase().includes(query) ||
+          job.location.toLowerCase().includes(query),
+      );
+    }
+    const triage = req.query.triage;
+    if (triage !== undefined) {
+      matching = matching.filter((job) => {
+        if (triage === 'new') return !job.decision.seen;
+        return job.decision.status === triage;
+      });
+    }
+    if (req.query.sort === 'company') {
+      matching = [...matching].sort((a, b) => a.company.localeCompare(b.company));
+    }
+
     const rows = matching.slice(offset, offset + size);
     return {
       schemaVersion: 1,

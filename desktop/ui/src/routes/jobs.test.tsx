@@ -43,6 +43,9 @@ vi.mock('@/lib/api', () => ({
   api: {
     listJobs: vi.fn(),
     getJob: vi.fn(),
+    setJobDecision: vi.fn(),
+    setJobDecisions: vi.fn(),
+    markJobSeen: vi.fn(),
   },
 }));
 
@@ -143,6 +146,28 @@ describe('JobsPage', () => {
     renderPage();
     expect(await screen.findByText('Discovery errors belong to the run')).toBeDefined();
     expect(api.listJobs).not.toHaveBeenCalled();
+  });
+
+  it('decides several jobs at once', async () => {
+    vi.mocked(api.setJobDecisions).mockResolvedValue({ schemaVersion: 1, updated: 1 });
+    renderPage();
+    await screen.findByText('Senior Engineer');
+
+    fireEvent.click(screen.getByLabelText('Select Senior Engineer'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Saved' }));
+
+    await waitFor(() => expect(api.setJobDecisions).toHaveBeenCalledWith([1], 'saved'));
+  });
+
+  it('marks a job seen when it is opened', async () => {
+    vi.mocked(api.markJobSeen).mockResolvedValue({
+      schemaVersion: 1,
+      decision: { jobId: 1, status: null, note: null, seenAt: 'now', updatedAt: 'now' },
+    });
+    renderPage();
+    await screen.findByText('Senior Engineer');
+    fireEvent.click(screen.getByText('Senior Engineer'));
+    await waitFor(() => expect(api.markJobSeen).toHaveBeenCalledWith('job_1'));
   });
 
   it('shows the empty state when nothing matches, and knows jobs exist', async () => {

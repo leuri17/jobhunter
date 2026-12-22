@@ -224,6 +224,20 @@ export interface EditProfileResponse {
   readonly derived: boolean;
 }
 
+/** The query parameters of `GET /api/jobs`. */
+export interface ListJobsParams {
+  readonly state?: string;
+  readonly sort?: string;
+  readonly page?: number;
+  readonly limit?: number;
+  readonly q?: string;
+  readonly run?: string;
+  readonly triage?: string;
+  readonly minScore?: number;
+  readonly company?: string;
+  readonly location?: string;
+}
+
 export interface ListJobsResponse {
   readonly schemaVersion: 1;
   readonly state: JobListState;

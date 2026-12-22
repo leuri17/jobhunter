@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { JobListRow } from '@jobhunter/core/inspection';
 
 import { relativeAge, toJobRowViewModel } from './job-row-view-model';
+import { JOB_LIST_STATES } from './jobs-search-schema';
 
 const NOW = new Date('2026-12-20T12:00:00.000Z');
 const DECISION = { status: null, seen: false, hasNote: false };
@@ -134,8 +135,12 @@ const ROWS: Record<string, JobListRow> = {
 
 describe('toJobRowViewModel', () => {
   it('maps every row state — nothing is dropped', () => {
-    for (const state of Object.keys(ROWS)) {
-      const view = toJobRowViewModel(ROWS[state]!, NOW);
+    // The vocabulary drives the loop: a new row state fails this test until it
+    // has a fixture.
+    for (const state of JOB_LIST_STATES) {
+      const fixture = ROWS[state];
+      expect(fixture, `no fixture for the ${state} state`).toBeDefined();
+      const view = toJobRowViewModel(fixture!, NOW);
       expect(view.id.length).toBeGreaterThan(0);
       expect(view.title.length).toBeGreaterThan(0);
     }
