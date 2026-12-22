@@ -15,6 +15,10 @@
     },
     "dialog:allow-open",
     "allow-sidecar-port",
-    "allow-notify-pipeline-complete"
+    "allow-notify-pipeline-complete",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://www.linkedin.com/**" }]
+    }
   ]
 }
