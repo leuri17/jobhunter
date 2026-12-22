@@ -44,7 +44,15 @@ afterEach(cleanup);
 describe('JobListTable', () => {
   it('shows the score of a job that has one', () => {
     render(
-      <JobListTable rows={[WITH_SCORE]} showVerdict={false} showScoreColumn onOpen={vi.fn()} />,
+      <JobListTable
+        rows={[WITH_SCORE]}
+        showVerdict={false}
+        showScoreColumn
+        selectedIds={new Set()}
+        onToggle={vi.fn()}
+        onToggleAll={vi.fn()}
+        onOpen={vi.fn()}
+      />,
     );
     expect(screen.getByText('85.0')).toBeDefined();
   });
@@ -55,6 +63,9 @@ describe('JobListTable', () => {
         rows={[WITHOUT_SCORE]}
         showVerdict={false}
         showScoreColumn={false}
+        selectedIds={new Set()}
+        onToggle={vi.fn()}
+        onToggleAll={vi.fn()}
         onOpen={vi.fn()}
       />,
     );
@@ -64,7 +75,15 @@ describe('JobListTable', () => {
 
   it('labels a job without a score in the score column', () => {
     render(
-      <JobListTable rows={[WITHOUT_SCORE]} showVerdict={false} showScoreColumn onOpen={vi.fn()} />,
+      <JobListTable
+        rows={[WITHOUT_SCORE]}
+        showVerdict={false}
+        showScoreColumn
+        selectedIds={new Set()}
+        onToggle={vi.fn()}
+        onToggleAll={vi.fn()}
+        onOpen={vi.fn()}
+      />,
     );
     expect(screen.getByText('Not scored')).toBeDefined();
   });
@@ -75,6 +94,9 @@ describe('JobListTable', () => {
         rows={[REJECTED]}
         showVerdict={false}
         showScoreColumn={false}
+        selectedIds={new Set()}
+        onToggle={vi.fn()}
+        onToggleAll={vi.fn()}
         onOpen={vi.fn()}
       />,
     );
@@ -87,12 +109,23 @@ describe('JobListTable', () => {
         rows={[WITH_SCORE]}
         showVerdict={false}
         showScoreColumn={false}
+        selectedIds={new Set()}
+        onToggle={vi.fn()}
+        onToggleAll={vi.fn()}
         onOpen={vi.fn()}
       />,
     );
     expect(screen.queryByText('Accepted')).toBeNull();
     rerender(
-      <JobListTable rows={[WITH_SCORE]} showVerdict showScoreColumn={false} onOpen={vi.fn()} />,
+      <JobListTable
+        rows={[WITH_SCORE]}
+        showVerdict
+        showScoreColumn={false}
+        selectedIds={new Set()}
+        onToggle={vi.fn()}
+        onToggleAll={vi.fn()}
+        onOpen={vi.fn()}
+      />,
     );
     expect(screen.getByText('Accepted')).toBeDefined();
   });
@@ -104,10 +137,13 @@ describe('JobListTable', () => {
         rows={[WITH_SCORE]}
         showVerdict={false}
         showScoreColumn={false}
+        selectedIds={new Set()}
+        onToggle={vi.fn()}
+        onToggleAll={vi.fn()}
         onOpen={onOpen}
       />,
     );
     fireEvent.click(screen.getByText('Senior Engineer'));
-    expect(onOpen).toHaveBeenCalledWith('job_1');
+    expect(onOpen).toHaveBeenCalledWith(0);
   });
 });

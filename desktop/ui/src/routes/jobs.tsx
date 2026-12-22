@@ -1,20 +1,32 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import { api } from '@/lib/api';
+import type { TriageStatus } from '@/lib/types';
 import { PageHeader, PageHeaderTitle } from '@/components/shared/layout/page-header';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, ListErrorState, ListSkeleton } from '@/components/shared/ui/list-states';
+import { JobBulkBar } from '@/components/shared/features/jobs/job-bulk-bar';
 import { JobDetailDrawer } from '@/components/shared/features/jobs/job-detail-drawer';
 import { JobListTable } from '@/components/shared/features/jobs/job-list-table';
 import { JobsToolbar } from '@/components/shared/features/jobs/jobs-toolbar';
 import {
   JobsSearchSchema,
   isProblemState,
+  type JobState,
 } from '@/components/shared/features/jobs/jobs-search-schema';
-import { toJobRowViewModel } from '@/components/shared/features/jobs/job-row-view-model';
+import {
+  toJobRowViewModel,
+  type JobRowView,
+} from '@/components/shared/features/jobs/job-row-view-model';
+import {
+  focusRowButton,
+  useJobListKeyboard,
+} from '@/components/shared/features/jobs/use-job-list-keyboard';
+import { useJobSelection } from '@/components/shared/features/jobs/use-job-selection';
+import { useJobDecision } from '@/components/shared/features/jobs/use-job-decision';
 import { useJobsSearch } from '@/components/shared/features/jobs/use-jobs-search';
 
 const PAGE_SIZE = 50;
@@ -36,7 +48,13 @@ export const Route = createFileRoute('/jobs')({
 export function JobsPage() {
   const search = Route.useSearch();
   const controls = useJobsSearch();
+  const decision = useJobDecision();
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [focusedIndex, setFocusedIndex] = useState(0);
+  const [liveMessage, setLiveMessage] = useState('');
+  const listRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
+  const lastOpenedIndex = useRef<number | null>(null);
 
   const jobs = useQuery({
     queryKey: ['jobs', search],
@@ -52,6 +70,78 @@ export function JobsPage() {
         ...(search.minScore !== undefined ? { minScore: search.minScore } : {}),
       }),
     enabled: search.state !== 'failed',
+  });
+
+  const rows = (jobs.data?.jobs ?? []).map((row) => toJobRowViewModel(row));
+  const selection = useJobSelection(rows);
+  const clearSelection = selection.clear;
+
+  useEffect(() => {
+    clearSelection();
+  }, [search.state, search.q, search.sort, search.page, search.run, search.triage, clearSelection]);
+
+  useEffect(() => {
+    if (jobs.data === undefined) return;
+    const pages = Math.max(1, Math.ceil(jobs.data.total / PAGE_SIZE));
+    setLiveMessage(`${jobs.data.total} jobs, page ${search.page} of ${pages}`);
+  }, [jobs.data, search.page]);
+
+  useEffect(() => {
+    if (selectedId !== null) return;
+    const index = lastOpenedIndex.current;
+    if (index === null) return;
+    focusRowButton(listRef.current, index);
+  }, [selectedId]);
+
+  const applyStatus = (row: JobRowView, status: TriageStatus | null) => {
+    void decision.setStatus(row.id, status);
+    const label =
+      status === null
+        ? 'Cleared the decision for'
+        : status === 'saved'
+          ? 'Saved:'
+          : status === 'applied'
+            ? 'Applied:'
+            : 'Hidden:';
+    setLiveMessage(`${label} ${row.title}`);
+  };
+
+  const applyBulkStatus = (status: TriageStatus | null) => {
+    const ids = [...selection.selectedIds];
+    if (ids.length === 0) return;
+    void decision.bulkSetStatus(ids, status);
+    const label =
+      status === null
+        ? `${ids.length} decisions cleared`
+        : `${ids.length} jobs marked as ${status}`;
+    setLiveMessage(label);
+    selection.clear();
+  };
+
+  useJobListKeyboard({
+    containerRef: listRef,
+    rowCount: rows.length,
+    focusedIndex,
+    onFocusedIndexChange: setFocusedIndex,
+    onOpen: (index) => {
+      const row = rows[index];
+      if (row === undefined) return;
+      lastOpenedIndex.current = index;
+      setSelectedId(row.id);
+    },
+    onToggle: (index) => {
+      const row = rows[index];
+      if (row === undefined) return;
+      selection.toggle(row, index, false);
+    },
+    onSetStatus: (index, status) => {
+      const row = rows[index];
+      if (row === undefined) return;
+      applyStatus(row, status);
+    },
+    onFocusSearch: () => searchInputRef.current?.focus(),
+    onClearSelection: selection.clear,
+    enabled: selectedId === null,
   });
 
   const header = (
@@ -92,7 +182,6 @@ export function JobsPage() {
     );
   }
 
-  const rows = (jobs.data?.jobs ?? []).map((row) => toJobRowViewModel(row));
   const total = jobs.data?.total ?? 0;
   const first = total === 0 ? 0 : (search.page - 1) * PAGE_SIZE + 1;
   const last = Math.min(search.page * PAGE_SIZE, total);
@@ -106,8 +195,13 @@ export function JobsPage() {
     <div className="flex flex-col gap-6">
       {header}
 
+      <p role="status" className="sr-only">
+        {liveMessage}
+      </p>
+
       <JobsToolbar
         search={search}
+        searchInputRef={searchInputRef}
         onState={controls.setState}
         onQuery={controls.setQuery}
         onSort={controls.setSort}
@@ -128,13 +222,37 @@ export function JobsPage() {
           }
         />
       ) : (
-        <>
+        <div ref={listRef}>
           <JobListTable
             rows={rows}
             showVerdict={search.state === 'all'}
             showScoreColumn={search.state === 'scored' || search.state === 'all'}
-            onOpen={setSelectedId}
+            selectedIds={selection.selectedIds}
+            onToggle={(index, shiftKey) => {
+              const row = rows[index];
+              if (row === undefined) return;
+              selection.toggle(row, index, shiftKey);
+            }}
+            onToggleAll={selection.toggleAll}
+            onOpen={(index) => {
+              const row = rows[index];
+              if (row === undefined) return;
+              lastOpenedIndex.current = index;
+              setSelectedId(row.id);
+            }}
           />
+        </div>
+      )}
+
+      {selection.selectedCount > 0 ? (
+        <JobBulkBar
+          count={selection.selectedCount}
+          pending={decision.pending}
+          onSetStatus={applyBulkStatus}
+          onClear={selection.clear}
+        />
+      ) : (
+        total > 0 && (
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>
               {first}–{last} of {total}
@@ -158,7 +276,7 @@ export function JobsPage() {
               </Button>
             </div>
           </div>
-        </>
+        )
       )}
 
       {selectedId !== null && (
@@ -168,21 +286,21 @@ export function JobsPage() {
   );
 }
 
-function emptyTitle(state: string, hasFilters: boolean): string {
+function emptyTitle(state: JobState, hasFilters: boolean): string {
   if (hasFilters) return 'No jobs match these filters';
   if (state === 'accepted') return 'No accepted jobs';
   if (state === 'rejected') return 'No rejected jobs';
-  if (isProblemState(state as Parameters<typeof isProblemState>[0])) return 'No problems';
+  if (isProblemState(state)) return 'No problems';
   return 'No jobs yet';
 }
 
-function emptyDescription(state: string, hasFilters: boolean): string {
+function emptyDescription(state: JobState, hasFilters: boolean): string {
   if (hasFilters) return 'Nothing in the list matches the search and filters you picked.';
   if (state === 'accepted') {
     return 'Your filters rejected everything so far. Look at the rejected jobs to see why.';
   }
   if (state === 'rejected') return 'Every job so far passed your filters.';
-  if (isProblemState(state as Parameters<typeof isProblemState>[0])) {
+  if (isProblemState(state)) {
     return 'Every job was extracted and filtered without errors.';
   }
   return 'Start a run to collect jobs, then come back here.';

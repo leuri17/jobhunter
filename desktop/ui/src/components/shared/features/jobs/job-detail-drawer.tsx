@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 
 import { api } from '@/lib/api';
@@ -21,6 +21,11 @@ export function JobDetailDrawer({
     queryKey: ['job', jobId],
     queryFn: () => api.getJob(jobId),
   });
+  const closeRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    closeRef.current?.focus();
+  }, []);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -38,7 +43,7 @@ export function JobDetailDrawer({
     >
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-sm font-medium">Job {jobId}</h2>
-        <Button variant="ghost" size="sm" onClick={onClose}>
+        <Button ref={closeRef} variant="ghost" size="sm" onClick={onClose}>
           Close
         </Button>
       </div>

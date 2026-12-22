@@ -1,6 +1,7 @@
 import { FilterVerdictBadge } from '@/components/shared/ui/filter-verdict-badge';
 import { ScoreBadge } from '@/components/shared/ui/score-badge';
 import { TriageStatusBadge } from '@/components/shared/ui/triage-status-badge';
+import { Checkbox } from '@/components/ui/checkbox';
 import {
   Table,
   TableBody,
@@ -20,7 +21,10 @@ interface JobListTableProps {
   readonly showVerdict: boolean;
   /** The score column is only useful where some rows carry a score. */
   readonly showScoreColumn: boolean;
-  readonly onOpen: (jobId: string) => void;
+  readonly selectedIds: ReadonlySet<number>;
+  readonly onToggle: (index: number, shiftKey: boolean) => void;
+  readonly onToggleAll: () => void;
+  readonly onOpen: (index: number) => void;
 }
 
 /** The triage badge of a row — nothing for a job that was seen and not decided. */
@@ -44,14 +48,32 @@ function metaOf(row: JobRowView): string {
  * The job list.
  *
  * A job without a score renders no score at all — never a placeholder — and
- * a rejected job carries the reason the filters gave.
+ * a rejected job carries the reason the filters gave. The row buttons carry
+ * `data-job-row-button` so the keyboard shortcuts can move between them.
  */
-export function JobListTable({ rows, showVerdict, showScoreColumn, onOpen }: JobListTableProps) {
+export function JobListTable({
+  rows,
+  showVerdict,
+  showScoreColumn,
+  selectedIds,
+  onToggle,
+  onToggleAll,
+  onOpen,
+}: JobListTableProps) {
+  const allSelected = rows.length > 0 && rows.every((row) => selectedIds.has(row.internalId));
+
   return (
     <Table>
       <TableCaption className="sr-only">Jobs</TableCaption>
       <TableHeader>
         <TableRow>
+          <TableHead className="w-10">
+            <Checkbox
+              checked={allSelected}
+              aria-label={allSelected ? 'Clear the selection' : 'Select every job on this page'}
+              onCheckedChange={() => onToggleAll()}
+            />
+          </TableHead>
           <TableHead>Job</TableHead>
           {showVerdict && <TableHead>Verdict</TableHead>}
           <TableHead>Status</TableHead>
@@ -59,14 +81,22 @@ export function JobListTable({ rows, showVerdict, showScoreColumn, onOpen }: Job
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((row) => (
+        {rows.map((row, index) => (
           <TableRow key={row.id}>
+            <TableCell>
+              <Checkbox
+                checked={selectedIds.has(row.internalId)}
+                aria-label={`Select ${row.title}`}
+                onClick={(event) => onToggle(index, event.shiftKey)}
+              />
+            </TableCell>
             <TableCell>
               <div className="flex flex-col gap-0.5">
                 <button
                   type="button"
+                  data-job-row-button
                   className="text-left text-sm font-medium hover:underline"
-                  onClick={() => onOpen(row.id)}
+                  onClick={() => onOpen(index)}
                 >
                   {row.title}
                 </button>

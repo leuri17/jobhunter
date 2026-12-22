@@ -1,4 +1,5 @@
 import { XIcon } from 'lucide-react';
+import type { RefObject } from 'react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,6 +28,8 @@ import {
 
 interface JobsToolbarProps {
   readonly search: JobsSearch;
+  /** The keyboard shortcut `/` focuses this field. */
+  readonly searchInputRef?: RefObject<HTMLInputElement | null>;
   readonly onState: (state: JobState) => void;
   readonly onQuery: (query: string) => void;
   readonly onSort: (sort: JobSort) => void;
@@ -40,6 +43,7 @@ interface JobsToolbarProps {
  */
 export function JobsToolbar({
   search,
+  searchInputRef,
   onState,
   onQuery,
   onSort,
@@ -67,6 +71,7 @@ export function JobsToolbar({
 
       <div className="flex flex-wrap items-center gap-2">
         <Input
+          ref={searchInputRef}
           value={search.q ?? ''}
           placeholder="Search title, company, location…"
           aria-label="Search jobs"
