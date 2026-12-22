@@ -54,7 +54,13 @@ interface JobRecord {
   readonly company: string;
   readonly location: string;
   readonly overallScore?: number;
-  readonly displayScore?: string;
+  readonly displayScore: string | null;
+  readonly score: number | null;
+  readonly decision: {
+    readonly status: 'saved' | 'applied' | 'hidden' | null;
+    readonly seen: boolean;
+    readonly hasNote: boolean;
+  };
   readonly firstDiscoveredAt: string;
 }
 
@@ -241,6 +247,8 @@ function seedJobs(): readonly JobRecord[] {
       location: 'Remote',
       overallScore: 91,
       displayScore: '91',
+      score: 91,
+      decision: { status: null, seen: true, hasNote: false },
       firstDiscoveredAt: TIMESTAMP,
     },
     {
@@ -253,6 +261,8 @@ function seedJobs(): readonly JobRecord[] {
       location: 'Berlin',
       overallScore: 84,
       displayScore: '84',
+      score: 84,
+      decision: { status: null, seen: true, hasNote: false },
       firstDiscoveredAt: TIMESTAMP,
     },
     {
@@ -265,6 +275,8 @@ function seedJobs(): readonly JobRecord[] {
       location: 'NYC',
       overallScore: 77,
       displayScore: '77',
+      score: 77,
+      decision: { status: null, seen: true, hasNote: false },
       firstDiscoveredAt: TIMESTAMP,
     },
     {
@@ -275,6 +287,9 @@ function seedJobs(): readonly JobRecord[] {
       title: 'Principal SRE',
       company: 'Hooli',
       location: 'Remote',
+      displayScore: null,
+      score: null,
+      decision: { status: null, seen: false, hasNote: false },
       firstDiscoveredAt: TIMESTAMP,
     },
     {
@@ -285,6 +300,9 @@ function seedJobs(): readonly JobRecord[] {
       title: 'Junior QA Engineer',
       company: 'Soylent',
       location: 'Remote',
+      displayScore: null,
+      score: null,
+      decision: { status: null, seen: false, hasNote: false },
       firstDiscoveredAt: TIMESTAMP,
     },
     {
@@ -295,6 +313,9 @@ function seedJobs(): readonly JobRecord[] {
       title: 'Engineering Manager',
       company: 'Massive Dynamic',
       location: 'Boston',
+      displayScore: null,
+      score: null,
+      decision: { status: null, seen: false, hasNote: false },
       firstDiscoveredAt: TIMESTAMP,
     },
   ];
@@ -561,15 +582,25 @@ export async function buildFixtureSidecar(
       state?: string;
       limit?: string;
       minScore?: string;
+      page?: string;
+      sort?: string;
+      q?: string;
+      triage?: string;
     };
   }>('/api/jobs', async (req) => {
-    const requested = req.query.state ?? 'scored';
+    const requested = req.query.state ?? 'accepted';
     const limit = req.query.limit !== undefined ? Number(req.query.limit) : 50;
-    const rows = filterJobs(state.jobs, requested).slice(0, Number.isFinite(limit) ? limit : 50);
+    const page = req.query.page !== undefined ? Number(req.query.page) : 1;
+    const size = Number.isFinite(limit) ? limit : 50;
+    const offset = Number.isFinite(page) && page > 1 ? (page - 1) * size : 0;
+    const matching = filterJobs(state.jobs, requested);
+    const rows = matching.slice(offset, offset + size);
     return {
       schemaVersion: 1,
       state: requested,
-      limit: Number.isFinite(limit) ? limit : 50,
+      limit: size,
+      offset,
+      total: matching.length,
       returned: rows.length,
       jobs: rows,
     };

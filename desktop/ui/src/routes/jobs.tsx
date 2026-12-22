@@ -1,200 +1,201 @@
-import { createRoute } from '@tanstack/react-router';
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { api } from '@/lib/api';
-import { Button } from '@/components/ui/button';
-import type { JobListRow, JobListState } from '@/lib/types';
-import { Route as rootRoute } from './__root';
 
-// Jobs (`/jobs`). Renders a filterable job list with state chips,
-// optional `minScore` filter, a side drawer for the selected job's
-// detail payload, and a per-row "reeval" button that triggers
-// reevaluation scoped to that job. Data is fetched through TanStack
-// Query against the typed sidecar API client.
-export const Route = createRoute({
-  getParentRoute: () => rootRoute,
-  path: '/jobs',
+import { api } from '@/lib/api';
+import { PageHeader, PageHeaderTitle } from '@/components/shared/layout/page-header';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState, ListErrorState, ListSkeleton } from '@/components/shared/ui/list-states';
+import { JobDetailDrawer } from '@/components/shared/features/jobs/job-detail-drawer';
+import { JobListTable } from '@/components/shared/features/jobs/job-list-table';
+import { JobsToolbar } from '@/components/shared/features/jobs/jobs-toolbar';
+import {
+  JobsSearchSchema,
+  isProblemState,
+} from '@/components/shared/features/jobs/jobs-search-schema';
+import { toJobRowViewModel } from '@/components/shared/features/jobs/job-row-view-model';
+import { useJobsSearch } from '@/components/shared/features/jobs/use-jobs-search';
+
+const PAGE_SIZE = 50;
+const SUBTITLE = 'Jobs your filters accepted, and the ones you decided about.';
+
+/**
+ * The Jobs page (`/jobs`).
+ *
+ * The list is a triage list: the accepted jobs by default, newest first, with
+ * every filter in the URL. It works with no scores at all — a job without one
+ * is listed like any other.
+ */
+export const Route = createFileRoute('/jobs')({
+  validateSearch: (search: Record<string, unknown>) => JobsSearchSchema.parse(search),
   component: JobsPage,
+  pendingComponent: JobsSkeleton,
 });
 
-// State filter chips. Subset of `JobListState` — partial/filter-error/
-// scoring-error rows are rendered as their inspection views in Phase F;
-// we expose the six high-level states users care about most.
-const STATE_CHIPS: readonly JobListState[] = [
-  'all',
-  'scored',
-  'accepted',
-  'rejected',
-  'unscored',
-  'failed',
-];
-type StateChip = (typeof STATE_CHIPS)[number];
-
-// Render-time projection of the `JobListRow` discriminated union.
-// The union has genuinely different shapes per variant: only `scored`
-// carries `overallScore`, and `failed`/`partial` rows don't have
-// title/company/location at all. We project to a flat nullable shape
-// so the table renders uniformly, returning `null` for variants that
-// don't fit (which we then filter out before rendering).
-interface JobRow {
-  readonly id: string;
-  readonly internalId: number;
-  readonly title: string | null;
-  readonly company: string | null;
-  readonly location: string | null;
-  readonly score: number | null;
-}
-
-function toRow(j: JobListRow): JobRow | null {
-  switch (j.state) {
-    case 'scored':
-      return {
-        id: j.id,
-        internalId: j.internalId,
-        title: j.title,
-        company: j.company,
-        location: j.location,
-        score: j.overallScore,
-      };
-    case 'accepted':
-    case 'rejected':
-    case 'unscored':
-    case 'all':
-      return {
-        id: j.id,
-        internalId: j.internalId,
-        title: j.title,
-        company: j.company,
-        location: j.location,
-        score: null,
-      };
-    case 'partial':
-      // Partial-extraction rows use `availableTitle` (and have no
-      // company/location). Not yet supported in the table view.
-      return null;
-    case 'filter-errors':
-    case 'scoring-errors':
-      // Error-state rows lack a `location` field. Not yet supported
-      // in the table view; surfaced through inspection panels in Phase F.
-      return null;
-    case 'failed':
-      // Search-level errors have no job identity (`errorId`, not `id`).
-      return null;
-  }
-}
-
-function JobsPage() {
-  const [state, setState] = useState<StateChip>('scored');
-  const [minScore, setMinScore] = useState('');
+export function JobsPage() {
+  const search = Route.useSearch();
+  const controls = useJobsSearch();
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const queryClient = useQueryClient();
   const jobs = useQuery({
-    queryKey: ['jobs', state, minScore],
+    queryKey: ['jobs', search],
     queryFn: () =>
       api.listJobs({
-        state,
-        limit: 100,
-        ...(minScore !== '' ? { minScore: Number(minScore) } : {}),
+        state: search.state,
+        sort: search.sort,
+        page: search.page,
+        limit: PAGE_SIZE,
+        ...(search.q !== undefined ? { q: search.q } : {}),
+        ...(search.run !== undefined ? { run: search.run } : {}),
+        ...(search.triage !== undefined ? { triage: search.triage } : {}),
+        ...(search.minScore !== undefined ? { minScore: search.minScore } : {}),
       }),
-  });
-  const detail = useQuery({
-    queryKey: ['job', selectedId],
-    queryFn: () => api.getJob(selectedId as string),
-    enabled: selectedId !== null,
-  });
-  const reeval = useMutation({
-    mutationFn: (jobId: number) =>
-      api.reevaluateJobs({ scope: 'job', jobId, confirmScoring: false }),
-    onSuccess: () => {
-      // The reeval result is visible on both /jobs (this page) and
-      // /runs (the per-run jobsScored count). Invalidate both keys so
-      // navigating to /runs reflects the new count without a manual
-      // remount.
-      void queryClient.invalidateQueries({ queryKey: ['jobs'] });
-      void queryClient.invalidateQueries({ queryKey: ['runs'] });
-    },
+    enabled: search.state !== 'failed',
   });
 
-  return (
-    <div className="p-8 space-y-4">
-      <h1 className="text-3xl font-bold">Jobs</h1>
+  const header = (
+    <PageHeader>
+      <PageHeaderTitle subtitle={SUBTITLE}>Jobs</PageHeaderTitle>
+    </PageHeader>
+  );
 
-      <div className="flex gap-2 flex-wrap items-center">
-        {STATE_CHIPS.map((s) => (
-          <button
-            key={s}
-            onClick={() => setState(s)}
-            className={`rounded-full border border-border px-3 py-1 text-sm ${
-              state === s ? 'bg-primary text-primary-foreground' : 'bg-card'
-            }`}
-          >
-            {s}
-          </button>
-        ))}
-        <input
-          type="number"
-          placeholder="min score"
-          value={minScore}
-          onChange={(e) => setMinScore(e.target.value)}
-          className="ml-4 rounded border border-border bg-card px-2 py-1 text-sm"
+  if (search.state === 'failed') {
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        <EmptyState
+          title="Discovery errors belong to the run"
+          description="These are search-level failures, not jobs. The run that produced them lists every one of them."
+          action={
+            <Button variant="outline" size="sm" render={<Link to="/runs" />}>
+              Open the runs
+            </Button>
+          }
         />
       </div>
+    );
+  }
 
-      {jobs.data === undefined ? (
-        <p className="text-zinc-500">loading…</p>
+  if (jobs.isPending) return <JobsSkeleton />;
+
+  if (jobs.isError) {
+    return (
+      <div className="flex flex-col gap-6">
+        {header}
+        <ListErrorState
+          title="Couldn't load your jobs"
+          description="The job list didn't load, so JobHunter can't show it."
+          onRetry={() => void jobs.refetch()}
+        />
+      </div>
+    );
+  }
+
+  const rows = (jobs.data?.jobs ?? []).map((row) => toJobRowViewModel(row));
+  const total = jobs.data?.total ?? 0;
+  const first = total === 0 ? 0 : (search.page - 1) * PAGE_SIZE + 1;
+  const last = Math.min(search.page * PAGE_SIZE, total);
+  const hasFilters =
+    search.q !== undefined ||
+    search.triage !== undefined ||
+    search.minScore !== undefined ||
+    search.run !== undefined;
+
+  return (
+    <div className="flex flex-col gap-6">
+      {header}
+
+      <JobsToolbar
+        search={search}
+        onState={controls.setState}
+        onQuery={controls.setQuery}
+        onSort={controls.setSort}
+        onTriage={controls.setTriage}
+        onClearRun={controls.clearRun}
+      />
+
+      {rows.length === 0 ? (
+        <EmptyState
+          title={emptyTitle(search.state, hasFilters)}
+          description={emptyDescription(search.state, hasFilters)}
+          action={
+            hasFilters ? (
+              <Button variant="outline" size="sm" onClick={() => controls.clearFilters()}>
+                Clear filters
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
-        <table className="w-full text-sm">
-          <thead className="text-left text-zinc-400">
-            <tr>
-              <th className="py-2">Title</th>
-              <th>Company</th>
-              <th>Location</th>
-              <th>Score</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {jobs.data.jobs.map((j) => {
-              const row = toRow(j);
-              if (row === null) return null;
-              return (
-                <tr
-                  key={row.id}
-                  className="border-t border-border hover:bg-card/50 cursor-pointer"
-                  onClick={() => setSelectedId(row.id)}
-                >
-                  <td className="py-2">{row.title ?? '(untitled)'}</td>
-                  <td>{row.company ?? '(unknown)'}</td>
-                  <td>{row.location ?? '(unknown)'}</td>
-                  <td className="font-mono">{row.score ?? '—'}</td>
-                  <td>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        reeval.mutate(row.internalId);
-                      }}
-                    >
-                      reeval
-                    </Button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <>
+          <JobListTable
+            rows={rows}
+            showVerdict={search.state === 'all'}
+            showScoreColumn={search.state === 'scored' || search.state === 'all'}
+            onOpen={setSelectedId}
+          />
+          <div className="flex items-center justify-between text-xs text-muted-foreground">
+            <span>
+              {first}–{last} of {total}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={search.page <= 1}
+                onClick={() => controls.setPage(search.page - 1)}
+              >
+                Previous
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={last >= total}
+                onClick={() => controls.setPage(search.page + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          </div>
+        </>
       )}
 
       {selectedId !== null && (
-        <div className="fixed inset-y-0 right-0 w-1/2 bg-zinc-900 border-l border-border p-6 overflow-auto">
-          <button className="mb-4 text-sm" onClick={() => setSelectedId(null)}>
-            close
-          </button>
-          <pre className="text-xs">{JSON.stringify(detail.data, null, 2)}</pre>
-        </div>
+        <JobDetailDrawer jobId={selectedId} onClose={() => setSelectedId(null)} />
       )}
+    </div>
+  );
+}
+
+function emptyTitle(state: string, hasFilters: boolean): string {
+  if (hasFilters) return 'No jobs match these filters';
+  if (state === 'accepted') return 'No accepted jobs';
+  if (state === 'rejected') return 'No rejected jobs';
+  if (isProblemState(state as Parameters<typeof isProblemState>[0])) return 'No problems';
+  return 'No jobs yet';
+}
+
+function emptyDescription(state: string, hasFilters: boolean): string {
+  if (hasFilters) return 'Nothing in the list matches the search and filters you picked.';
+  if (state === 'accepted') {
+    return 'Your filters rejected everything so far. Look at the rejected jobs to see why.';
+  }
+  if (state === 'rejected') return 'Every job so far passed your filters.';
+  if (isProblemState(state as Parameters<typeof isProblemState>[0])) {
+    return 'Every job was extracted and filtered without errors.';
+  }
+  return 'Start a run to collect jobs, then come back here.';
+}
+
+export function JobsSkeleton() {
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader>
+        <PageHeaderTitle subtitle={SUBTITLE}>Jobs</PageHeaderTitle>
+      </PageHeader>
+      <Skeleton className="h-8 w-full" />
+      <ListSkeleton />
     </div>
   );
 }

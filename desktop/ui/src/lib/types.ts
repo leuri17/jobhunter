@@ -228,6 +228,8 @@ export interface ListJobsResponse {
   readonly schemaVersion: 1;
   readonly state: JobListState;
   readonly limit: number;
+  readonly offset: number;
+  readonly total: number;
   readonly returned: number;
   readonly jobs: readonly JobListRow[];
 }

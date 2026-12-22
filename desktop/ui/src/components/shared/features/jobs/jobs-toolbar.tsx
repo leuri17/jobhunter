@@ -1,0 +1,129 @@
+import { XIcon } from 'lucide-react';
+
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
+import {
+  JOB_LIST_STATES,
+  JOB_PROBLEM_STATES,
+  JOB_SORT_LABELS,
+  JOB_SORTS,
+  JOB_STATE_LABELS,
+  JOB_TRIAGE_FILTERS,
+  JOB_TRIAGE_LABELS,
+  isProblemState,
+  type JobSort,
+  type JobState,
+  type JobTriageFilter,
+  type JobsSearch,
+} from './jobs-search-schema';
+
+interface JobsToolbarProps {
+  readonly search: JobsSearch;
+  readonly onState: (state: JobState) => void;
+  readonly onQuery: (query: string) => void;
+  readonly onSort: (sort: JobSort) => void;
+  readonly onTriage: (triage: JobTriageFilter | undefined) => void;
+  readonly onClearRun: () => void;
+}
+
+/**
+ * The list's controls: which jobs are listed, how they are searched, sorted
+ * and filtered. Every control writes to the URL.
+ */
+export function JobsToolbar({
+  search,
+  onState,
+  onQuery,
+  onSort,
+  onTriage,
+  onClearRun,
+}: JobsToolbarProps) {
+  const states = isProblemState(search.state) ? JOB_PROBLEM_STATES : JOB_LIST_STATES;
+
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Job state">
+        {states.map((state) => (
+          <Button
+            key={state}
+            type="button"
+            size="sm"
+            variant={search.state === state ? 'default' : 'outline'}
+            aria-pressed={search.state === state}
+            onClick={() => onState(state)}
+          >
+            {JOB_STATE_LABELS[state]}
+          </Button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Input
+          value={search.q ?? ''}
+          placeholder="Search title, company, location…"
+          aria-label="Search jobs"
+          className="max-w-xs"
+          onChange={(event) => onQuery(event.target.value)}
+        />
+
+        <Select
+          value={search.triage ?? null}
+          onValueChange={(next: string | null) =>
+            onTriage(next === null ? undefined : (next as JobTriageFilter))
+          }
+        >
+          <SelectTrigger className="w-44" aria-label="Triage filter">
+            <SelectValue placeholder="Every triage state" />
+          </SelectTrigger>
+          <SelectContent>
+            {JOB_TRIAGE_FILTERS.map((triage) => (
+              <SelectItem key={triage} value={triage}>
+                {JOB_TRIAGE_LABELS[triage]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        <Select
+          value={search.sort}
+          onValueChange={(next: string | null) => {
+            if (next !== null) onSort(next as JobSort);
+          }}
+        >
+          <SelectTrigger className="w-44" aria-label="Sort">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {JOB_SORTS.map((sort) => (
+              <SelectItem key={sort} value={sort}>
+                {JOB_SORT_LABELS[sort]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+
+        {search.run !== undefined && (
+          <Badge variant="outline" className="gap-1 text-[11px]">
+            Run {search.run}
+            <button
+              type="button"
+              aria-label="Clear the run filter"
+              className="rounded-sm hover:bg-muted"
+              onClick={onClearRun}
+            >
+              <XIcon className="size-3" aria-hidden />
+            </button>
+          </Badge>
+        )}
+      </div>
+    </div>
+  );
+}

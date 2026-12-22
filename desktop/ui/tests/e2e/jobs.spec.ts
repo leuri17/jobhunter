@@ -5,7 +5,9 @@ test('renders the Jobs heading', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible();
 });
 
-test('state filter chip narrows the row count via GET /api/jobs', async ({ page }) => {
+test('the accepted view is the default and the state chips narrow it via GET /api/jobs', async ({
+  page,
+}) => {
   const jobsRequests: { state: string | null }[] = [];
   page.on('request', (req) => {
     if (req.url().includes('/api/jobs')) {
@@ -16,28 +18,35 @@ test('state filter chip narrows the row count via GET /api/jobs', async ({ page 
 
   // Register the wait BEFORE goto so the initial GET isn't missed.
   const initialJobsResponse = page.waitForResponse(
-    (r) => r.url().includes('/api/jobs') && r.url().includes('state=scored'),
+    (r) => r.url().includes('/api/jobs') && r.url().includes('state=accepted'),
   );
   await page.goto('/jobs');
   await initialJobsResponse;
 
-  // Default filter is `scored`; the fixture seeds 3 scored jobs.
+  // The default view is `accepted`; the fixture seeds 1 accepted job.
   await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible();
+  await expect(page.getByText('Principal SRE')).toBeVisible();
+  await expect(page.getByText('Staff Backend Engineer')).toBeHidden();
+  const acceptedRows = await page.locator('tbody tr').count();
+  expect(acceptedRows).toBe(1);
+
+  // Click the `Scored` chip. The fixture seeds 3 scored jobs.
+  const scoredResponse = page.waitForResponse(
+    (r) => r.url().includes('/api/jobs') && r.url().includes('state=scored'),
+  );
+  await page.getByRole('button', { name: 'Scored', exact: true }).click();
+  await scoredResponse;
+
   await expect(page.getByText('Staff Backend Engineer')).toBeVisible();
   await expect(page.getByText('Principal SRE')).toBeHidden();
   const scoredRows = await page.locator('tbody tr').count();
   expect(scoredRows).toBeGreaterThan(1);
+  expect(jobsRequests.some((r) => r.state === 'scored')).toBe(true);
+});
 
-  // Click the `accepted` chip. Fixture seeds 1 accepted job.
-  const acceptedResponse = page.waitForResponse(
-    (r) => r.url().includes('/api/jobs') && r.url().includes('state=accepted'),
-  );
-  await page.getByRole('button', { name: 'accepted', exact: true }).click();
-  await acceptedResponse;
-
-  await expect(page.getByText('Principal SRE')).toBeVisible();
-  await expect(page.getByText('Staff Backend Engineer')).toBeHidden();
-  const acceptedRows = await page.locator('tbody tr').count();
-  expect(acceptedRows).toBeLessThan(scoredRows);
-  expect(jobsRequests.some((r) => r.state === 'accepted')).toBe(true);
+test('the list state lives in the URL', async ({ page }) => {
+  await page.goto('/jobs');
+  await expect(page.getByRole('heading', { name: 'Jobs' })).toBeVisible();
+  await page.getByRole('button', { name: 'Rejected', exact: true }).click();
+  await expect(page).toHaveURL(/state=rejected/);
 });
