@@ -141,8 +141,10 @@ export function JobsToolbar({
         <Input
           ref={searchInputRef}
           type="search"
+          name="q"
+          autoComplete="off"
           aria-label="Search jobs"
-          placeholder="Search title, company, location"
+          placeholder="Search title, company, location…"
           className="w-64"
           value={rawQuery}
           onChange={(event) => {
@@ -205,8 +207,10 @@ export function JobsToolbar({
         {search.state === 'scored' && (
           <Input
             type="number"
+            name="minScore"
+            autoComplete="off"
             aria-label="Minimum score"
-            placeholder="Minimum score"
+            placeholder="Minimum score, e.g. 70…"
             className="w-36"
             min={0}
             max={100}

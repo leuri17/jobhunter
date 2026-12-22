@@ -16,7 +16,7 @@ function RootLayout() {
         <AppSidebar />
         <SidebarInset>
           <ErrorBoundary>
-            <main className="flex-1 overflow-auto p-4">
+            <main className="flex-1 overflow-auto p-4 scroll-pb-24">
               <Outlet />
             </main>
           </ErrorBoundary>

@@ -28,7 +28,7 @@ export function JobDetailDrawer({ jobId, onClose }: JobDetailDrawerProps) {
         if (!open) onClose();
       }}
     >
-      <SheetContent side="right" className="w-full overflow-auto sm:max-w-xl">
+      <SheetContent side="right" className="w-full overflow-auto overscroll-contain sm:max-w-xl">
         <SheetHeader>
           <SheetTitle>{detail.data?.title ?? 'Job details'}</SheetTitle>
           <SheetDescription>

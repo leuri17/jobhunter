@@ -43,7 +43,7 @@ function RejectionReasons({ reasons }: { readonly reasons: readonly string[] }) 
   const shown = reasons.slice(0, MAX_VISIBLE_REASONS);
   const rest = reasons.slice(MAX_VISIBLE_REASONS);
   return (
-    <ul className="mt-1 space-y-0.5 text-xs text-muted-foreground">
+    <ul className="mt-1 space-y-0.5 text-xs break-words text-muted-foreground">
       {shown.map((reason, index) => (
         <li key={`${reason}-${index}`}>{describeRejectionReason(reason)}</li>
       ))}
@@ -61,7 +61,7 @@ function RejectionReasons({ reasons }: { readonly reasons: readonly string[] }) 
 
 function Diagnostics({ diagnostics }: { readonly diagnostics: readonly JobRowDiagnostic[] }) {
   return (
-    <p className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
+    <p className="flex flex-wrap gap-x-2 text-xs break-words text-muted-foreground">
       {diagnostics.map((diagnostic) => (
         <span key={diagnostic.label}>
           {diagnostic.label}: {diagnostic.value}
@@ -126,13 +126,13 @@ function JobRow({
           data-job-row-index={index}
           onClick={() => onOpen(row)}
           onFocus={() => onRowFocus?.(index)}
-          className="text-left text-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="break-words text-left text-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           {title}
         </button>
         {row.kind === 'job' ? (
           <>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs break-words text-muted-foreground">
               {[row.company, row.location, row.age]
                 .filter((part) => part !== null && part !== '')
                 .join(' · ')}
