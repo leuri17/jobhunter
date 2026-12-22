@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { JobListRow } from '@/lib/types';
-import type { GetJobResponse, ListJobsResponse } from '@/lib/types';
+import type { GetJobResponse, ListJobsResponse, SetJobDecisionResponse } from '@/lib/types';
 import type { JobsSearch } from '@/components/shared/features/jobs/jobs-search-schema';
 
 const { linkProps } = vi.hoisted(() => ({
@@ -23,7 +23,7 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   };
 });
 
-vi.mock('@/components/ui/toast', () => ({ toast: { add: vi.fn() } }));
+vi.mock('@/components/ui/toast', () => ({ toast: { add: vi.fn(), close: vi.fn() } }));
 
 vi.mock('@/lib/api', () => ({
   ApiError: class extends Error {
@@ -395,5 +395,93 @@ describe('JobsPage', () => {
     );
 
     await waitFor(() => expect(screen.queryByText('1 job selected')).toBeNull());
+  });
+
+  describe('hiding a job', () => {
+    it('announces the undo only after the write resolves', async () => {
+      const pending = createDeferred<SetJobDecisionResponse>();
+      vi.mocked(api.setJobDecision).mockReturnValue(pending.promise);
+      renderPage();
+      await screen.findByText('Senior Frontend Engineer');
+
+      fireEvent.keyDown(document.body, { key: 'j' });
+      fireEvent.keyDown(document.body, { key: 'h' });
+
+      await waitFor(() =>
+        expect(api.setJobDecision).toHaveBeenCalledWith('job_1', { status: 'hidden' }),
+      );
+      expect(screen.getByTestId('jobs-triage-live-region').textContent).not.toContain('Undo');
+
+      await act(async () => {
+        pending.resolve({
+          schemaVersion: 1,
+          decision: { jobId: 1, status: 'hidden', note: null, seenAt: 'now', updatedAt: 'now' },
+        });
+        await pending.promise;
+      });
+
+      await waitFor(() =>
+        expect(screen.getByTestId('jobs-triage-live-region').textContent).toContain(
+          'Hidden: Senior Frontend Engineer. Undo available — press u.',
+        ),
+      );
+    });
+
+    it('adds the undo shortcut to the hint line only while an undo is pending', async () => {
+      renderPage();
+      await screen.findByText('Senior Frontend Engineer');
+      expect(screen.getByText(/j\/k move/).textContent).not.toContain('u undo');
+
+      fireEvent.keyDown(document.body, { key: 'j' });
+      fireEvent.keyDown(document.body, { key: 'h' });
+
+      await waitFor(() => expect(screen.getByText(/j\/k move/).textContent).toContain('u undo'));
+    });
+
+    it('undoes with the u key and restores the previous status', async () => {
+      renderPage();
+      await screen.findByText('Senior Frontend Engineer');
+
+      fireEvent.keyDown(document.body, { key: 'j' });
+      fireEvent.keyDown(document.body, { key: 'h' });
+      await waitFor(() =>
+        expect(api.setJobDecision).toHaveBeenCalledWith('job_1', { status: 'hidden' }),
+      );
+
+      vi.mocked(api.setJobDecision).mockClear();
+      fireEvent.keyDown(document.body, { key: 'u' });
+
+      await waitFor(() =>
+        expect(api.setJobDecision).toHaveBeenCalledWith('job_1', { status: null }),
+      );
+    });
+
+    it('says nothing when the hide fails', async () => {
+      vi.mocked(api.setJobDecision).mockRejectedValue(new ApiError(500, 'internal_error', 'boom'));
+      renderPage();
+      await screen.findByText('Senior Frontend Engineer');
+
+      fireEvent.keyDown(document.body, { key: 'j' });
+      fireEvent.keyDown(document.body, { key: 'h' });
+
+      expect(await screen.findByTestId('api-error-dialog')).toBeDefined();
+      expect(screen.getByTestId('jobs-triage-live-region').textContent).not.toContain('Hidden');
+      expect(screen.getByTestId('jobs-triage-live-region').textContent).not.toContain('Undo');
+      expect(screen.getByText(/j\/k move/).textContent).not.toContain('u undo');
+    });
+
+    it('announces the undo for a bulk hide', async () => {
+      renderPage();
+      fireEvent.click(
+        await screen.findByRole('checkbox', { name: 'Select Senior Frontend Engineer' }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Hidden' }));
+
+      await waitFor(() =>
+        expect(screen.getByTestId('jobs-triage-live-region').textContent).toContain(
+          'Undo available — press u.',
+        ),
+      );
+    });
   });
 });

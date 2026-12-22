@@ -212,4 +212,58 @@ describe('useJobListKeyboard', () => {
     expect(result.current.focusedIndex).toBe(2);
     expect(onSetStatus).toHaveBeenCalledWith(2, 'saved');
   });
+
+  describe('undo', () => {
+    function setupWithUndo(onUndo: (() => void) | undefined) {
+      const onFocusSearch = vi.fn();
+      const { result } = renderHook(() =>
+        useJobListKeyboard({
+          rowCount: 3,
+          onOpen: vi.fn(),
+          onToggleSelected: vi.fn(),
+          onSetStatus: vi.fn(),
+          onFocusSearch,
+          onClearSelection: vi.fn(),
+          focusRow: vi.fn(),
+          ...(onUndo === undefined ? {} : { onUndo }),
+        }),
+      );
+      return { result, onUndo };
+    }
+
+    it('undoes while an undo is pending', () => {
+      const onUndo = vi.fn();
+      setupWithUndo(onUndo);
+
+      press('u');
+
+      expect(onUndo).toHaveBeenCalledTimes(1);
+    });
+
+    it('does nothing for u when no undo is pending', () => {
+      setupWithUndo(undefined);
+
+      expect(() => press('u')).not.toThrow();
+    });
+
+    it('stands down inside a field', () => {
+      const onUndo = vi.fn();
+      setupWithUndo(onUndo);
+      render(<input aria-label="Search" />);
+
+      press('u', screen.getByLabelText('Search'));
+
+      expect(onUndo).not.toHaveBeenCalled();
+    });
+
+    it('stands down while a dialog or a select popup is open', () => {
+      const onUndo = vi.fn();
+      setupWithUndo(onUndo);
+      render(<div data-slot="select-content" />);
+
+      press('u');
+
+      expect(onUndo).not.toHaveBeenCalled();
+    });
+  });
 });

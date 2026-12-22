@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import type { JobListRow } from '@jobhunter/core/inspection';
 import type { GetJobResponse, ListJobsResponse, TriageStatus } from '@/lib/types';
 import {
   applyDecisionToJob,
@@ -8,110 +7,17 @@ import {
   groupByPriorStatus,
   isRowVisible,
 } from './decision-cache';
+import {
+  acceptedRow,
+  idsOf,
+  jobPayload,
+  jobRow,
+  listPage,
+  type AcceptedRow,
+} from './job-test-fixtures';
 
-const TS = '2026-12-20T09:00:00.000Z';
-
-type JobShapedRow = Exclude<JobListRow, { state: 'failed' }>;
-
-function jobRow(rows: readonly JobListRow[], internalId: number): JobShapedRow | undefined {
-  return rows.find(
-    (row): row is JobShapedRow => row.state !== 'failed' && row.internalId === internalId,
-  );
-}
-
-function idsOf(rows: readonly JobListRow[]): readonly number[] {
-  return rows.flatMap((row) => (row.state === 'failed' ? [] : [row.internalId]));
-}
-
-function row(
-  internalId: number,
-  status: TriageStatus | null,
-  seen: boolean,
-): Extract<JobListRow, { state: 'accepted' }> {
-  return {
-    state: 'accepted',
-    id: `job_${internalId}`,
-    internalId,
-    sourceJobId: `li_${internalId}`,
-    title: `Job ${internalId}`,
-    company: 'Acme',
-    location: 'Remote',
-    scoreStatus: '—',
-    filteredAt: TS,
-    firstDiscoveredAt: TS,
-    decision: { status, seen, hasNote: false },
-    score: null,
-    displayScore: null,
-    extraction: 'complete',
-  };
-}
-
-function page(
-  rows: readonly Extract<JobListRow, { state: 'accepted' }>[],
-  total = rows.length,
-): ListJobsResponse {
-  return {
-    schemaVersion: 1,
-    state: 'accepted',
-    limit: 50,
-    offset: 0,
-    total,
-    returned: rows.length,
-    jobs: rows,
-  };
-}
-
-function jobPayload(internalId: number, status: TriageStatus | null): GetJobResponse {
-  return {
-    schemaVersion: 1,
-    id: `job_${internalId}`,
-    internalId,
-    sourceJobId: `li_${internalId}`,
-    linkedinUrl: `https://www.linkedin.com/jobs/view/li_${internalId}`,
-    title: `Job ${internalId}`,
-    company: 'Acme',
-    location: 'Remote',
-    description: null,
-    extractionStatus: 'complete',
-    successfulMethod: null,
-    discoveryHistory: [],
-    currentFilter: {
-      outcome: null,
-      fingerprint: null,
-      rejectionReasons: [],
-      filteredAt: null,
-      hasHistory: false,
-      configVersionId: null,
-      rules: [],
-    },
-    currentScore: {
-      overallScore: null,
-      displayScore: null,
-      categoryScores: [],
-      explanation: null,
-      matches: [],
-      gaps: [],
-      concerns: [],
-      inferredSeniority: null,
-      recommendationSummary: null,
-      timestamp: null,
-      hasHistory: false,
-      success: false,
-      errorCode: null,
-      model: null,
-      reasoningEffort: null,
-      promptVersion: null,
-      rubricVersion: null,
-    },
-    decision: { status, note: null, seenAt: null, updatedAt: null },
-    timestamps: {
-      firstDiscoveredAt: TS,
-      lastRediscoveryAt: TS,
-      lastExtractionAttemptAt: null,
-      createdAt: TS,
-      updatedAt: TS,
-    },
-  };
+function page(rows: readonly AcceptedRow[], total = rows.length): ListJobsResponse {
+  return listPage(rows, { total });
 }
 
 describe('isRowVisible', () => {
@@ -140,7 +46,10 @@ describe('isRowVisible', () => {
 
 describe('applyDecisionToListPage', () => {
   it('drops a job that becomes hidden and lowers total and returned', () => {
-    const data = page([row(1, null, true), row(2, 'saved', true), row(3, null, true)], 3);
+    const data = page(
+      [acceptedRow(1, null, true), acceptedRow(2, 'saved', true), acceptedRow(3, null, true)],
+      3,
+    );
 
     const next = applyDecisionToListPage(data, undefined, new Set([2]), 'hidden');
 
@@ -153,7 +62,7 @@ describe('applyDecisionToListPage', () => {
   });
 
   it('keeps a hidden job on the hidden page and drops it when it leaves', () => {
-    const data = page([row(2, 'hidden', true), row(5, 'hidden', true)], 2);
+    const data = page([acceptedRow(2, 'hidden', true), acceptedRow(5, 'hidden', true)], 2);
 
     expect(idsOf(applyDecisionToListPage(data, 'hidden', new Set([2]), 'hidden').jobs)).toEqual([
       2, 5,
@@ -165,7 +74,7 @@ describe('applyDecisionToListPage', () => {
   });
 
   it('drops a job that stops matching a status filter', () => {
-    const data = page([row(1, 'saved', true), row(2, 'saved', true)], 2);
+    const data = page([acceptedRow(1, 'saved', true), acceptedRow(2, 'saved', true)], 2);
 
     const next = applyDecisionToListPage(data, 'saved', new Set([1]), 'applied');
 
@@ -174,7 +83,7 @@ describe('applyDecisionToListPage', () => {
   });
 
   it('drops a job from the new filter because a decision write marks it seen', () => {
-    const data = page([row(1, null, false), row(2, null, false)], 2);
+    const data = page([acceptedRow(1, null, false), acceptedRow(2, null, false)], 2);
 
     const next = applyDecisionToListPage(data, 'new', new Set([1]), 'saved');
 
@@ -183,7 +92,7 @@ describe('applyDecisionToListPage', () => {
   });
 
   it('patches the status and the seen flag on the rows that stay', () => {
-    const data = page([row(1, null, false), row(2, null, true)], 2);
+    const data = page([acceptedRow(1, null, false), acceptedRow(2, null, true)], 2);
 
     const next = applyDecisionToListPage(data, undefined, new Set([1]), 'applied');
 
@@ -195,7 +104,7 @@ describe('applyDecisionToListPage', () => {
   });
 
   it('leaves rows it was not asked about untouched', () => {
-    const data = page([row(1, null, true), row(2, 'saved', true)], 2);
+    const data = page([acceptedRow(1, null, true), acceptedRow(2, 'saved', true)], 2);
 
     const next = applyDecisionToListPage(data, undefined, new Set([1]), 'applied');
 
@@ -207,7 +116,7 @@ describe('applyDecisionToListPage', () => {
   });
 
   it('does not mutate the page it was given', () => {
-    const data = page([row(1, null, true), row(2, null, true)], 2);
+    const data = page([acceptedRow(1, null, true), acceptedRow(2, null, true)], 2);
 
     applyDecisionToListPage(data, undefined, new Set([1]), 'hidden');
 
@@ -216,7 +125,7 @@ describe('applyDecisionToListPage', () => {
   });
 
   it('clears a status without dropping the row', () => {
-    const data = page([row(1, 'saved', true)], 1);
+    const data = page([acceptedRow(1, 'saved', true)], 1);
 
     const next = applyDecisionToListPage(data, undefined, new Set([1]), null);
 
@@ -262,9 +171,12 @@ describe('collectPriorStatuses', () => {
   const listPages = [
     [
       ['jobs', { state: 'accepted', sort: 'newest', page: 1 }],
-      page([row(1, 'saved', true)]),
+      page([acceptedRow(1, 'saved', true)]),
     ] as const,
-    [['jobs', { state: 'all', sort: 'newest', page: 1 }], page([row(2, 'hidden', true)])] as const,
+    [
+      ['jobs', { state: 'all', sort: 'newest', page: 1 }],
+      page([acceptedRow(2, 'hidden', true)]),
+    ] as const,
   ];
 
   it('reads a prior status from a list row', () => {
