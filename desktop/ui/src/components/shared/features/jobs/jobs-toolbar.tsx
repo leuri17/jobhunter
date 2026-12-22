@@ -12,6 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import {
   JOB_LIST_STATES,
   JOB_PROBLEM_STATES,
@@ -51,8 +52,6 @@ export function JobsToolbar({
   onTriage,
   onClearRun,
 }: JobsToolbarProps) {
-  const states = isProblemState(search.state) ? JOB_PROBLEM_STATES : JOB_LIST_STATES;
-
   // The search field keeps the raw text while the URL keeps the trimmed
   // value: a controlled field fed by the parsed URL would drop the space
   // the user just typed and move the caret.
@@ -76,20 +75,57 @@ export function JobsToolbar({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Job state">
-        {states.map((state) => (
-          <Button
-            key={state}
-            type="button"
-            size="sm"
-            variant={search.state === state ? 'default' : 'outline'}
-            aria-pressed={search.state === state}
-            onClick={() => onState(state)}
+      <Tabs
+        value={isProblemState(search.state) ? 'problems' : 'jobs'}
+        onValueChange={(value: string) => {
+          onState(value === 'problems' ? 'partial' : 'accepted');
+        }}
+      >
+        <TabsList variant="line">
+          <TabsTrigger value="jobs">Jobs</TabsTrigger>
+          <TabsTrigger value="problems">Problems</TabsTrigger>
+        </TabsList>
+        <TabsContent value="jobs">
+          <div
+            className="flex flex-wrap items-center gap-2 pt-3"
+            role="group"
+            aria-label="Job state"
           >
-            {JOB_STATE_LABELS[state]}
-          </Button>
-        ))}
-      </div>
+            {JOB_LIST_STATES.map((state) => (
+              <Button
+                key={state}
+                type="button"
+                size="sm"
+                variant={search.state === state ? 'default' : 'outline'}
+                aria-pressed={search.state === state}
+                onClick={() => onState(state)}
+              >
+                {JOB_STATE_LABELS[state]}
+              </Button>
+            ))}
+          </div>
+        </TabsContent>
+        <TabsContent value="problems">
+          <div
+            className="flex flex-wrap items-center gap-2 pt-3"
+            role="group"
+            aria-label="Problem state"
+          >
+            {JOB_PROBLEM_STATES.map((state) => (
+              <Button
+                key={state}
+                type="button"
+                size="sm"
+                variant={search.state === state ? 'default' : 'outline'}
+                aria-pressed={search.state === state}
+                onClick={() => onState(state)}
+              >
+                {JOB_STATE_LABELS[state]}
+              </Button>
+            ))}
+          </div>
+        </TabsContent>
+      </Tabs>
 
       <div className="flex flex-wrap items-center gap-2">
         <Input

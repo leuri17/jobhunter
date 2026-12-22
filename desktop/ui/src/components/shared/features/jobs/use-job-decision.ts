@@ -34,7 +34,10 @@ export interface UseJobDecision {
   readonly setStatus: (jobId: string, status: TriageStatus | null) => Promise<boolean>;
   readonly setNote: (jobId: string, note: string | null) => Promise<boolean>;
   readonly markSeen: (jobId: string) => Promise<boolean>;
-  readonly bulkSetStatus: (jobIds: readonly number[], status: TriageStatus | null) => Promise<boolean>;
+  readonly bulkSetStatus: (
+    jobIds: readonly number[],
+    status: TriageStatus | null,
+  ) => Promise<boolean>;
   readonly pending: boolean;
   readonly error: ApiError | null;
   readonly clearError: () => void;

@@ -4,8 +4,9 @@ import { z } from 'zod';
  * The URL contract of the Jobs page.
  *
  * Every filter the list understands lives in the query string, so a view can
- * be shared, reloaded and restored. A value the page does not understand
- * falls back to its default instead of failing the page.
+ * be shared, reloaded and restored. A value the page does not understand is
+ * dropped, and the defaults stay implicit: the default view is a clean
+ * `/jobs`, and the URL only carries what the user actually chose.
  */
 
 export const JOB_STATES = [
@@ -33,11 +34,15 @@ export const JOB_PROBLEM_STATES = ['partial', 'filter-errors', 'scoring-errors']
 /** The longest search string the list accepts. */
 export const MAX_JOB_QUERY_LENGTH = 120;
 
+/** The default view: the accepted jobs, newest first. */
+export const DEFAULT_JOB_STATE = 'accepted';
+export const DEFAULT_JOB_SORT = 'newest';
+
 export const JobsSearchSchema = z.object({
-  state: z.enum(JOB_STATES).catch('accepted'),
+  state: z.enum(JOB_STATES).optional().catch(undefined),
   q: z.string().trim().max(MAX_JOB_QUERY_LENGTH).optional().catch(undefined),
-  sort: z.enum(JOB_SORTS).catch('newest'),
-  page: z.coerce.number().int().min(1).catch(1),
+  sort: z.enum(JOB_SORTS).optional().catch(undefined),
+  page: z.coerce.number().int().min(1).optional().catch(undefined),
   run: z
     .string()
     .regex(/^run_\d+$/)
@@ -49,9 +54,33 @@ export const JobsSearchSchema = z.object({
 
 export type JobsSearch = z.infer<typeof JobsSearchSchema>;
 
-export type JobState = JobsSearch['state'];
-export type JobSort = JobsSearch['sort'];
+export type JobState = NonNullable<JobsSearch['state']>;
+export type JobSort = NonNullable<JobsSearch['sort']>;
 export type JobTriageFilter = NonNullable<JobsSearch['triage']>;
+
+/** The search with its defaults applied — what the list actually renders. */
+export interface ResolvedJobsSearch {
+  readonly state: JobState;
+  readonly sort: JobSort;
+  readonly page: number;
+  readonly q: string | undefined;
+  readonly run: string | undefined;
+  readonly triage: JobTriageFilter | undefined;
+  readonly minScore: number | undefined;
+}
+
+/** Apply the defaults the URL leaves implicit. */
+export function resolveJobsSearch(search: JobsSearch): ResolvedJobsSearch {
+  return {
+    state: search.state ?? DEFAULT_JOB_STATE,
+    sort: search.sort ?? DEFAULT_JOB_SORT,
+    page: search.page ?? 1,
+    q: search.q,
+    run: search.run,
+    triage: search.triage,
+    minScore: search.minScore,
+  };
+}
 
 /** The labels the state chips and selects use. */
 export const JOB_STATE_LABELS: Record<JobState, string> = {

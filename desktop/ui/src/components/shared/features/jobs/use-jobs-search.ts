@@ -28,8 +28,8 @@ export function useJobsSearch(): JobsSearchControls {
       void navigate({
         to: '/jobs',
         search: (previous) => ({
-          state: patch.state ?? previous.state ?? 'accepted',
-          sort: patch.sort ?? previous.sort ?? 'newest',
+          state: 'state' in patch ? patch.state : previous.state,
+          sort: 'sort' in patch ? patch.sort : previous.sort,
           page: options?.keepPage === true ? (patch.page ?? previous.page ?? 1) : (patch.page ?? 1),
           q: 'q' in patch ? patch.q : previous.q,
           run: 'run' in patch ? patch.run : previous.run,

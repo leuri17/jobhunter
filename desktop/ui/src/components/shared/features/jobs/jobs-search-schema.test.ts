@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 
-import { JobsSearchSchema, isProblemState } from './jobs-search-schema';
+import { JobsSearchSchema, isProblemState, resolveJobsSearch } from './jobs-search-schema';
 
 describe('JobsSearchSchema', () => {
-  it('fills the defaults for an empty search', () => {
+  it('leaves the defaults implicit, so the default view is a clean URL', () => {
     const parsed = JobsSearchSchema.parse({});
-    expect(parsed.state).toBe('accepted');
-    expect(parsed.sort).toBe('newest');
-    expect(parsed.page).toBe(1);
-    expect(parsed.q).toBeUndefined();
-    expect(parsed.triage).toBeUndefined();
-    expect(parsed.run).toBeUndefined();
-    expect(parsed.minScore).toBeUndefined();
+    expect(parsed).toEqual({});
+    const resolved = resolveJobsSearch(parsed);
+    expect(resolved.state).toBe('accepted');
+    expect(resolved.sort).toBe('newest');
+    expect(resolved.page).toBe(1);
+    expect(resolved.q).toBeUndefined();
+    expect(resolved.triage).toBeUndefined();
+    expect(resolved.run).toBeUndefined();
+    expect(resolved.minScore).toBeUndefined();
   });
 
   it('keeps the values it understands', () => {
@@ -35,20 +37,25 @@ describe('JobsSearchSchema', () => {
     });
   });
 
-  it('falls back to the defaults for values it does not understand', () => {
+  it('drops the values it does not understand', () => {
     const parsed = JobsSearchSchema.parse({
       state: 'sideways',
       sort: 'upwards',
       page: 'abc',
-      page2: 'ignored',
+      triage: 'maybe',
     });
-    expect(parsed.state).toBe('accepted');
-    expect(parsed.sort).toBe('newest');
-    expect(parsed.page).toBe(1);
+    expect(parsed.state).toBeUndefined();
+    expect(parsed.sort).toBeUndefined();
+    expect(parsed.page).toBeUndefined();
+    expect(parsed.triage).toBeUndefined();
+    const resolved = resolveJobsSearch(parsed);
+    expect(resolved.state).toBe('accepted');
+    expect(resolved.sort).toBe('newest');
+    expect(resolved.page).toBe(1);
   });
 
   it('rejects a page below the first and a run that is not a run id', () => {
-    expect(JobsSearchSchema.parse({ page: '0' }).page).toBe(1);
+    expect(JobsSearchSchema.parse({ page: '0' }).page).toBeUndefined();
     expect(JobsSearchSchema.parse({ run: 'nope' }).run).toBeUndefined();
     expect(JobsSearchSchema.parse({ run: 'run_12' }).run).toBe('run_12');
   });

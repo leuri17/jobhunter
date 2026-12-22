@@ -36,6 +36,19 @@ export function isTypingTarget(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
 }
 
+/**
+ * Whether the event came from an open popup (a select, a menu) or a dialog.
+ * Those own the arrow keys while they are open.
+ */
+export function isInsidePopup(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.closest(
+      '[role="listbox"], [role="menu"], [role="dialog"], [role="combobox"], [data-slot="select-content"]',
+    ) !== null
+  );
+}
+
 /** Focus the row button at `index`, if there is one. */
 export function focusRowButton(container: HTMLElement | null, index: number): boolean {
   if (container === null) return false;
@@ -73,6 +86,7 @@ export function useJobListKeyboard(options: JobListKeyboardOptions): void {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       if (isTypingTarget(event.target)) return;
+      if (isInsidePopup(event.target)) return;
       switch (event.key) {
         case 'j':
         case 'ArrowDown':
@@ -130,8 +144,10 @@ export function useJobListKeyboard(options: JobListKeyboardOptions): void {
       }
     };
 
-    container.addEventListener('keydown', onKeyDown);
-    return () => container.removeEventListener('keydown', onKeyDown);
+    // The listener lives on the document: the shortcuts belong to the page, not
+    // to the table — they have to work right after a click on a state chip.
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
   }, [
     containerRef,
     enabled,

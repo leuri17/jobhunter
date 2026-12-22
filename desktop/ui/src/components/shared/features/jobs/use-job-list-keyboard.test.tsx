@@ -42,13 +42,18 @@ function Harness({
   });
 
   return (
-    <div ref={containerRef}>
-      <input aria-label="Search jobs" />
-      {['One', 'Two', 'Three'].map((title) => (
-        <button key={title} type="button" data-job-row-button>
-          {title}
-        </button>
-      ))}
+    <div>
+      <button type="button" data-testid="outside">
+        Outside the list
+      </button>
+      <div ref={containerRef}>
+        <input aria-label="Search jobs" />
+        {['One', 'Two', 'Three'].map((title) => (
+          <button key={title} type="button" data-job-row-button>
+            {title}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
@@ -112,6 +117,21 @@ describe('useJobListKeyboard', () => {
     fireEvent.keyDown(screen.getByLabelText('Search jobs'), { key: 'Enter' });
     expect(onSetStatus).not.toHaveBeenCalled();
     expect(onOpen).not.toHaveBeenCalled();
+  });
+
+  it('works when the focus is outside the list', () => {
+    const onOpen = vi.fn();
+    render(<Harness onOpen={onOpen} />);
+    fireEvent.keyDown(screen.getByTestId('outside'), { key: 'Enter' });
+    expect(onOpen).toHaveBeenCalledWith(0);
+  });
+
+  it('jumps to the first and the last row with Home and End', () => {
+    render(<Harness />);
+    fireEvent.keyDown(screen.getByText('One'), { key: 'End' });
+    expect(document.activeElement).toBe(screen.getByText('Three'));
+    fireEvent.keyDown(screen.getByText('Three'), { key: 'Home' });
+    expect(document.activeElement).toBe(screen.getByText('One'));
   });
 
   it('is off while it is disabled', () => {

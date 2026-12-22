@@ -291,6 +291,11 @@ export function JobsPage() {
         )
       )}
 
+      <p className="text-xs text-muted-foreground">
+        j/k move · Enter opens · x picks · s/a/h decide · c clears · / searches · Esc clears the
+        selection
+      </p>
+
       {selectedId !== null && (
         <JobDetailDrawer jobId={selectedId} onClose={() => setSelectedId(null)} />
       )}
