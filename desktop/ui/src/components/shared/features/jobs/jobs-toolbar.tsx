@@ -72,6 +72,8 @@ export function JobsToolbar({
       <div className="flex flex-wrap items-center gap-2">
         <Input
           ref={searchInputRef}
+          name="job-search"
+          autoComplete="off"
           value={search.q ?? ''}
           placeholder="Search title, company, location…"
           aria-label="Search jobs"

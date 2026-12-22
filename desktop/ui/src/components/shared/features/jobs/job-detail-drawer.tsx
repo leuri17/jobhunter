@@ -39,7 +39,7 @@ export function JobDetailDrawer({
     <aside
       role="dialog"
       aria-label={`Job ${jobId}`}
-      className="fixed inset-y-0 right-0 z-40 w-1/2 overflow-auto border-l bg-card p-6"
+      className="fixed inset-y-0 right-0 z-40 w-1/2 overscroll-contain overflow-auto border-l bg-card p-6"
     >
       <div className="mb-4 flex items-center justify-between">
         <h2 className="text-sm font-medium">Job {jobId}</h2>

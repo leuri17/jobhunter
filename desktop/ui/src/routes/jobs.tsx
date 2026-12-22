@@ -222,7 +222,7 @@ export function JobsPage() {
           }
         />
       ) : (
-        <div ref={listRef}>
+        <div ref={listRef} className={selection.selectedCount > 0 ? 'pb-16' : undefined}>
           <JobListTable
             rows={rows}
             showVerdict={search.state === 'all'}
@@ -254,7 +254,7 @@ export function JobsPage() {
       ) : (
         total > 0 && (
           <div className="flex items-center justify-between text-xs text-muted-foreground">
-            <span>
+            <span className="tabular-nums">
               {first}–{last} of {total}
             </span>
             <div className="flex items-center gap-2">

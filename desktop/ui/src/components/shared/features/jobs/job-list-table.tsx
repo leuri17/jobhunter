@@ -95,7 +95,7 @@ export function JobListTable({
                 <button
                   type="button"
                   data-job-row-button
-                  className="text-left text-sm font-medium hover:underline"
+                  className="text-left text-sm font-medium break-words hover:underline"
                   onClick={() => onOpen(index)}
                 >
                   {row.title}
