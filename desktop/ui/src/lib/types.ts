@@ -24,12 +24,18 @@ import type {
   WorkExperience,
 } from '@jobhunter/core/profile';
 import type {
+  JobHistoryFilterResult,
+  JobHistoryPayload,
+  JobHistoryScoreResult,
+  JobHistoryTokenUsage,
   JobListDecision,
   JobListRow,
   JobListSort,
   JobListState,
   JobListTriageFilter,
+  JobShowDecision,
   JobShowPayload,
+  JobShowRuleEvaluation,
   RunListRow,
   RunShowPayload,
 } from '@jobhunter/core/inspection';
@@ -43,12 +49,18 @@ import type {
 // Re-export the inferred types under their original names for callers that
 // import directly from `./types`.
 export type {
+  JobHistoryFilterResult,
+  JobHistoryPayload,
+  JobHistoryScoreResult,
+  JobHistoryTokenUsage,
   JobListDecision,
   JobListRow,
   JobListSort,
   JobListState,
   JobListTriageFilter,
+  JobShowDecision,
   JobShowPayload,
+  JobShowRuleEvaluation,
   RunListRow,
   RunShowPayload,
   OperationalConfig,
@@ -255,6 +267,10 @@ export interface ListJobsResponse {
 }
 
 export interface GetJobResponse extends JobShowPayload {
+  readonly schemaVersion: 1;
+}
+
+export interface GetJobHistoryResponse extends JobHistoryPayload {
   readonly schemaVersion: 1;
 }
 

@@ -13,6 +13,7 @@ import type {
   EditProfileResponse,
   ExtractProfileResponse,
   GeoTypeaheadResponse,
+  GetJobHistoryResponse,
   GetJobResponse,
   GetProfileResponse,
   GetRunResponse,
@@ -184,6 +185,7 @@ export const api = {
     return request<ListJobsResponse>('GET', `/api/jobs${qs ? `?${qs}` : ''}`);
   },
   getJob: (id: string) => request<GetJobResponse>('GET', `/api/jobs/${id}`),
+  getJobHistory: (id: string) => request<GetJobHistoryResponse>('GET', `/api/jobs/${id}/history`),
   setJobDecision: (id: string, body: { status?: TriageStatus | null; note?: string | null }) =>
     request<SetJobDecisionResponse>('PUT', `/api/jobs/${id}/decision`, body),
   setJobDecisions: (jobIds: readonly number[], status: TriageStatus | null) =>

@@ -27,9 +27,13 @@ import {
   type JobsSearch,
   type JobsSearchPatch,
 } from '@/components/shared/features/jobs/jobs-search-schema';
-import type { ListJobsParams, TriageStatus } from '@/lib/types';
+import {
+  JOBS_PAGE_SIZE,
+  jobsListQueryKey,
+  listJobsParams,
+} from '@/components/shared/features/jobs/jobs-list-query';
+import type { TriageStatus } from '@/lib/types';
 
-const PAGE_SIZE = 50;
 const SUBTITLE = 'Jobs your filters accepted, and the ones you decided about.';
 
 const STATUS_LABELS: Readonly<Record<TriageStatus, string>> = {
@@ -61,19 +65,6 @@ function JobsRoute() {
     [navigate],
   );
   return <JobsPage search={search} onNavigate={onNavigate} />;
-}
-
-function listParams(search: JobsSearch): ListJobsParams {
-  return {
-    state: search.state,
-    limit: PAGE_SIZE,
-    page: search.page,
-    sort: search.sort,
-    ...(search.q !== undefined ? { q: search.q } : {}),
-    ...(search.run !== undefined ? { run: search.run } : {}),
-    ...(search.triage !== undefined ? { triage: search.triage } : {}),
-    ...(search.minScore !== undefined ? { minScore: search.minScore } : {}),
-  };
 }
 
 export interface JobsPageProps {
@@ -158,8 +149,8 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
   const [triageAnnouncement, setTriageAnnouncement] = useState('');
 
   const list = useQuery({
-    queryKey: ['jobs', search],
-    queryFn: () => api.listJobs(listParams(search)),
+    queryKey: jobsListQueryKey(search),
+    queryFn: () => api.listJobs(listJobsParams(search)),
     enabled: search.state !== 'failed',
   });
 
@@ -168,7 +159,7 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
     [list.data],
   );
   const total = list.data?.total ?? 0;
-  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const lastPage = Math.max(1, Math.ceil(total / JOBS_PAGE_SIZE));
   const empty = list.isSuccess && rows.length === 0;
   const hasFilters =
     search.q !== undefined ||
