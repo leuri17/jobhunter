@@ -212,6 +212,26 @@ counting distinct jobs) and `POST /api/jobs/:id/seen` over
 `JobDecisionService` (`src/triage/`). None of it touches the pipeline, the
 filters or scoring, and no route resolves an AI provider.
 
+## Jobs page
+
+`/jobs` is a triage list over the jobs the deterministic filters accepted.
+Its whole state lives in the query string — `state`, `q`, `sort`, `page`,
+`run`, `triage` and `minScore` — so a view can be shared, reloaded and
+restored, and the Run detail page can link to "this run's jobs".
+
+- The default view is the **accepted** jobs, newest first. A value the page
+  does not understand falls back to its default instead of failing the page.
+- The page works with **no scores at all**: a job without one is listed like
+  any other, and a score is only rendered where it exists.
+- The rejected jobs carry the reason the filters gave. The partial,
+  filter-error and scoring-error jobs live in their own Problems tab; the
+  discovery errors are not jobs at all — they belong to the run.
+- Triage is one key away: `j`/`k` move between the rows, `Enter` opens the
+  focused job, `x` picks it, `s`/`a`/`h` decide it and `c` clears the
+  decision, `/` jumps to the search box and `Escape` clears the selection.
+  Several jobs can be decided at once from the bulk bar. Every one of these
+  actions writes the user's own decision — none of them spends AI tokens.
+
 ## Configuration
 
 Configuration is persisted in OS-specific JSON (`config.json`). The

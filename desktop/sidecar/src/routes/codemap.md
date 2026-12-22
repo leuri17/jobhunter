@@ -102,7 +102,11 @@ edit_via_http_not_supported` (interactive TUI prompts are out-of-band
   `POST /api/jobs/:id/seen` — delegate to `JobDecisionService`
   (`@jobhunter/core/triage`) through the same seam, pass the raw body
   straight through (validation lives in core) and never resolve an AI
-  provider or an API key.
+  provider or an API key. The list route also takes `q` (a search over
+  title, company and location), `sort`, `page` and `triage`, defaults to
+  `state=accepted`, and answers `offset` and `total` next to the rows; an
+  unknown `state`, `sort`, `triage` or `page` answers 400 with the
+  service's validation code.
 - **Runs**: `runsListHandler` (limit default 20) and `runsShowHandler`
   wrap `RunsListService` / `RunsShowService`.
 - **Config**: `configGetHandler` loads via `loadConfig(paths,
