@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { pino, type Logger as PinoLogger } from 'pino';
 import {
+  JobsHistoryService,
   JobsListService,
   JobsShowService,
   type JobListSort,
@@ -132,6 +133,17 @@ export async function registerJobsRoutes(
       const service = new JobsShowService(repos);
       const payload = await service.show(req.params.id);
       return { schemaVersion: 1, ...payload };
+    } finally {
+      handle.close();
+    }
+  });
+
+  app.get<{ Params: { id: string } }>('/api/jobs/:id/history', async (req) => {
+    const handle = await openDb();
+    try {
+      const service = new JobsHistoryService(createRepositories(handle));
+      const payload = await service.show(req.params.id);
+      return { schemaVersion: 1 as const, ...payload };
     } finally {
       handle.close();
     }

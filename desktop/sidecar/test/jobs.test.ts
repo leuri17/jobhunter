@@ -765,3 +765,226 @@ describe('GET /api/jobs list parameters (#365)', () => {
     expect(res.json()).toMatchObject({ total: 0, returned: 0, jobs: [] });
   });
 });
+
+describe('GET /api/jobs/:id/history (#366)', () => {
+  let app: FastifyInstance;
+  let home: string;
+  let jobId: number;
+  let emptyJobId: number;
+  let scoredResultId: number;
+  let unscoredResultId: number;
+
+  const OLDER_TS = '2026-12-19T09:00:00.000Z';
+  const NEWER_TS = '2026-12-21T09:00:00.000Z';
+
+  function insertJob(repositories: Repositories, sourceJobId: string): number {
+    const rows = repositories.db
+      .insert(schema.jobs)
+      .values({
+        sourceJobId,
+        extractionStatus: 'complete',
+        firstDiscoveryTimestamp: OLDER_TS,
+        lastRediscoveryTimestamp: NEWER_TS,
+        createdTimestamp: OLDER_TS,
+        updatedTimestamp: NEWER_TS,
+      })
+      .returning({ id: schema.jobs.id })
+      .all();
+    const row = rows[0];
+    if (row === undefined) throw new Error('insertJob: no row returned');
+    return row.id;
+  }
+
+  beforeAll(async () => {
+    app = Fastify();
+    home = mkdtempSync(join(tmpdir(), 'jobhunter-job-history-'));
+    const databasePath = join(home, 'jobhunter.sqlite');
+    const setup = createDatabaseConnection(databasePath);
+    try {
+      runMigrations(setup, { migrationsFolder: resolveRepoRootForMigrations() });
+      const repositories = createRepositories(setup);
+      jobId = insertJob(repositories, '4200000001');
+      emptyJobId = insertJob(repositories, '4200000002');
+
+      const filterConfigVersionId = await repositories.filterConfigurations.insert({
+        schemaVersion: 1,
+        contentHash: 'history-filter-hash',
+        configJson: { excludedCompanies: [] },
+        createdAt: OLDER_TS,
+        active: true,
+      });
+
+      await repositories.filterResults.activateResult({
+        jobId,
+        pipelineRunId: null,
+        filterConfigVersionId,
+        filterConfigHash: 'history-filter-hash',
+        profileVersionId: null,
+        profileHash: null,
+        filterImplementationVersion: FILTER_IMPLEMENTATION_VERSION,
+        fingerprint: 'fp-history-older',
+        timestamp: OLDER_TS,
+        overallOutcome: 'rejected',
+        rulesEvaluated: [],
+        rulesPassed: [],
+        rulesFailed: [],
+        rejectionReasons: ['excluded_company:Globex'],
+      });
+      await repositories.filterResults.activateResult({
+        jobId,
+        pipelineRunId: null,
+        filterConfigVersionId,
+        filterConfigHash: 'history-filter-hash',
+        profileVersionId: null,
+        profileHash: null,
+        filterImplementationVersion: FILTER_IMPLEMENTATION_VERSION,
+        fingerprint: 'fp-history-newer',
+        timestamp: NEWER_TS,
+        overallOutcome: 'accepted',
+        rulesEvaluated: [],
+        rulesPassed: [],
+        rulesFailed: [],
+        rejectionReasons: null,
+      });
+
+      unscoredResultId = await repositories.scoreResults.activateResult({
+        jobId,
+        pipelineRunId: null,
+        filterResultId: null,
+        fingerprint: 'score-fp-history-older',
+        timestamp: OLDER_TS,
+        promptVersion: 'prompt-v1',
+        rubricVersion: 'rubric-v1',
+        model: 'gpt-5.6-sol',
+        reasoningEffort: 'medium',
+        scorerImplementationVersion: 'scorer-impl-1',
+        categoryScores: [],
+        overallScore: 60,
+        success: true,
+      });
+      scoredResultId = await repositories.scoreResults.activateResult({
+        jobId,
+        pipelineRunId: null,
+        filterResultId: null,
+        fingerprint: 'score-fp-history-newer',
+        timestamp: NEWER_TS,
+        promptVersion: 'prompt-v1',
+        rubricVersion: 'rubric-v1',
+        model: 'gpt-5.6-sol',
+        reasoningEffort: 'high',
+        scorerImplementationVersion: 'scorer-impl-1',
+        categoryScores: [],
+        overallScore: 85,
+        success: true,
+      });
+
+      await repositories.aiProviderMetadata.insert({
+        operationType: 'job_scoring',
+        relatedEntityType: 'score_result',
+        relatedEntityId: scoredResultId,
+        inputHashes: [],
+        promptVersion: 'prompt-v1',
+        structuredOutputSchemaVersion: 1,
+        model: 'gpt-5.6-sol',
+        reasoningEffort: 'high',
+        configJson: {},
+        tokenUsage: { promptTokens: 4120, completionTokens: 380 },
+        attemptCount: 1,
+        startTimestamp: NEWER_TS,
+        success: true,
+      });
+    } finally {
+      setup.close();
+    }
+    // No aiProviderClient and no API key: the history route must never need one.
+    app.setErrorHandler((error, _req, reply) => {
+      reply.status(statusFor(error)).send(envelopeFor(error));
+    });
+    await registerJobsRoutes(app, {
+      jobsDbOpener: async () => createDatabaseConnection(databasePath),
+      rootLogger: pino({ level: 'silent' }),
+    });
+  });
+
+  afterAll(async () => {
+    await app.close();
+    rmSync(home, { recursive: true, force: true });
+  });
+
+  it('answers the filter and score history newest first with the active row flagged', async () => {
+    const res = await app.inject({ method: 'GET', url: `/api/jobs/job_${jobId}/history` });
+    expect(res.statusCode).toBe(200);
+    const body = res.json() as {
+      schemaVersion: number;
+      filterResults: readonly {
+        id: number;
+        timestamp: string;
+        outcome: string;
+        configVersionId: number;
+        active: boolean;
+        rejectionReasons: readonly string[];
+      }[];
+      scoreResults: readonly {
+        id: number;
+        timestamp: string;
+        overallScore: number;
+        success: boolean;
+        errorCode: string | null;
+        active: boolean;
+        model: string;
+        reasoningEffort: string;
+        usage: { promptTokens: number; completionTokens: number } | null;
+      }[];
+    };
+
+    expect(body.schemaVersion).toBe(1);
+    expect(body.filterResults.map((row) => row.timestamp)).toEqual([NEWER_TS, OLDER_TS]);
+    expect(body.filterResults.map((row) => row.active)).toEqual([true, false]);
+    expect(body.filterResults[0]?.outcome).toBe('accepted');
+    expect(body.filterResults[0]?.configVersionId).toBeGreaterThan(0);
+    expect(body.filterResults[1]?.rejectionReasons).toEqual(['excluded_company:Globex']);
+
+    expect(body.scoreResults.map((row) => row.timestamp)).toEqual([NEWER_TS, OLDER_TS]);
+    expect(body.scoreResults.map((row) => row.active)).toEqual([true, false]);
+    expect(body.scoreResults[0]?.id).toBe(scoredResultId);
+    expect(body.scoreResults[0]?.overallScore).toBe(85);
+    expect(body.scoreResults[0]?.model).toBe('gpt-5.6-sol');
+    expect(body.scoreResults[0]?.reasoningEffort).toBe('high');
+    expect(body.scoreResults[0]?.success).toBe(true);
+    expect(body.scoreResults[0]?.errorCode).toBeNull();
+  });
+
+  it('joins token usage onto the score row that has a metadata row', async () => {
+    const res = await app.inject({ method: 'GET', url: `/api/jobs/job_${jobId}/history` });
+    const body = res.json() as {
+      scoreResults: readonly {
+        id: number;
+        usage: { promptTokens: number; completionTokens: number } | null;
+      }[];
+    };
+
+    expect(body.scoreResults.find((row) => row.id === scoredResultId)?.usage).toEqual({
+      promptTokens: 4120,
+      completionTokens: 380,
+    });
+    expect(body.scoreResults.find((row) => row.id === unscoredResultId)?.usage).toBeNull();
+  });
+
+  it('answers empty arrays for a job with no history', async () => {
+    const res = await app.inject({ method: 'GET', url: `/api/jobs/job_${emptyJobId}/history` });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ schemaVersion: 1, filterResults: [], scoreResults: [] });
+  });
+
+  it('answers 400 with jobs_show_not_found for an unknown job', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs/job_999999/history' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('jobs_show_not_found');
+  });
+
+  it('answers 400 with jobs_show_invalid_identifier for a malformed identifier', async () => {
+    const res = await app.inject({ method: 'GET', url: '/api/jobs/not-a-job/history' });
+    expect(res.statusCode).toBe(400);
+    expect(res.json().error.code).toBe('jobs_show_invalid_identifier');
+  });
+});
