@@ -23,7 +23,7 @@ jobs:
         with: { node-version-file: '.node-version' }
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @jobhunter/ui build
-      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1
         with:
           projectPath: desktop/tauri
           tagName: ${{ github.ref_name }}
@@ -49,7 +49,7 @@ jobs:
         with: { node-version-file: '.node-version' }
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @jobhunter/ui build
-      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1
         with:
           projectPath: desktop/tauri
           tagName: ${{ github.ref_name }}
@@ -74,7 +74,7 @@ jobs:
         with: { node-version-file: '.node-version' }
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter @jobhunter/ui build
-      - uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # v1
+      - uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1
         with:
           projectPath: desktop/tauri
           tagName: ${{ github.ref_name }}
