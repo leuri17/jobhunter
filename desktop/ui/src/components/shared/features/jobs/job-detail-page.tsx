@@ -158,12 +158,20 @@ export function JobDetailPage({ jobId, search, onOpenJob, onBack }: JobDetailPag
     [jobId, onOpenJob, payload?.id, rowIds],
   );
 
+  // Stable identities, so the keyboard hook's window listener subscribes once
+  // instead of on every render.
+  const goPrevious = useCallback(() => openNeighbour('previous'), [openNeighbour]);
+  const goNext = useCallback(() => openNeighbour('next'), [openNeighbour]);
+  const undoPending = useCallback(() => {
+    void undo();
+  }, [undo]);
+
   useJobDetailKeyboard({
-    onPrevious: () => openNeighbour('previous'),
-    onNext: () => openNeighbour('next'),
+    onPrevious: goPrevious,
+    onNext: goNext,
     onSetStatus: applyStatus,
     onBack,
-    ...(canUndo ? { onUndo: () => void undo() } : {}),
+    ...(canUndo ? { onUndo: undoPending } : {}),
   });
 
   useEffect(() => {

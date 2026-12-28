@@ -30,7 +30,10 @@ export function CollapsibleSection({ title, children }: CollapsibleSectionProps)
         </ItemContent>
         <ItemActions>
           <ChevronRightIcon
-            className={cn('size-3.5 transition-transform', open && 'rotate-90')}
+            className={cn(
+              'size-3.5 transition-transform motion-reduce:transition-none',
+              open && 'rotate-90',
+            )}
             aria-hidden
           />
         </ItemActions>

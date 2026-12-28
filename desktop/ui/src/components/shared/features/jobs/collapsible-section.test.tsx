@@ -47,4 +47,16 @@ describe('CollapsibleSection', () => {
       'false',
     );
   });
+
+  it('drops the chevron motion when the reader asked for less of it', () => {
+    const { container } = render(
+      <CollapsibleSection title="History">
+        <p>Previous filter results</p>
+      </CollapsibleSection>,
+    );
+
+    expect(container.querySelector('svg')?.getAttribute('class')).toContain(
+      'motion-reduce:transition-none',
+    );
+  });
 });

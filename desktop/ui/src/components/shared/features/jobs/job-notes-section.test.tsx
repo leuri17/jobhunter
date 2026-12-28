@@ -36,6 +36,14 @@ describe('JobNotesSection', () => {
     expect(textarea).toHaveProperty('value', 'call back');
   });
 
+  it('hints with an example that ends in an ellipsis', () => {
+    const { textarea } = renderNotes();
+
+    const placeholder = textarea.getAttribute('placeholder') ?? '';
+    expect(placeholder).toContain('e.g.');
+    expect(placeholder.endsWith('…')).toBe(true);
+  });
+
   it('keeps Save note and Discard disabled until the text differs', () => {
     const { textarea } = renderNotes({ note: 'call back' });
 

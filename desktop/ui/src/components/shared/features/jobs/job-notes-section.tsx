@@ -37,7 +37,7 @@ export function JobNotesSection({ note, updatedAt, pending, onSave }: JobNotesSe
         rows={5}
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
-        placeholder="What you want to remember about this job."
+        placeholder="e.g. Who to call, and what to ask…"
       />
       <div className="flex items-center gap-2">
         <Button
