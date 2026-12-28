@@ -40,7 +40,7 @@ export function SkillsSnapshot({ skills, onManage }: SkillsSnapshotProps) {
         ) : (
           <div className="rounded-md border bg-card/50 p-3.5">
             {groups.map(({ category, skills: groupSkills }, i) => (
-              <div key={category} className={i === 0 ? '' : 'border-t pt-2.5'}>
+              <div key={category} className={i === 0 ? '' : 'mt-2.5 border-t pt-2.5'}>
                 <span className="mb-1.5 block text-[11px] font-medium text-muted-foreground">
                   {categoryLabel(category)} ({groupSkills.length})
                 </span>
