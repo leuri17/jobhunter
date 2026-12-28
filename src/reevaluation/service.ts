@@ -589,6 +589,7 @@ export class ReevaluationService {
       scoreEntries: jobsToScore.map(freezeEntry),
       skipped,
       scoringPlan,
+      jobScoring: this.jobScoring,
       scoringDeclinedByUser,
     });
 

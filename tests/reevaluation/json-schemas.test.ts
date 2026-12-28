@@ -69,6 +69,7 @@ function buildFixture(overrides: Record<string, unknown> = {}): Record<string, u
     jobsToScore: [],
     skipped: [],
     scoringPlan: null,
+    jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
     totals: {
       filtersRerun: 0,
       scoresRerun: 0,
@@ -82,6 +83,19 @@ function buildFixture(overrides: Record<string, unknown> = {}): Record<string, u
 }
 
 describe('REEVALUATION_JSON_SCHEMA', () => {
+  it('requires jobScoring with a model and a reasoning effort', () => {
+    const withScoring = buildFixture({
+      jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
+    });
+    expect(REEVALUATION_JSON_SCHEMA.safeParse(withScoring).success).toBe(true);
+
+    const missingModel = buildFixture({ jobScoring: { reasoningEffort: 'medium' } });
+    expect(REEVALUATION_JSON_SCHEMA.safeParse(missingModel).success).toBe(false);
+
+    const { jobScoring: _jobScoring, ...withoutScoring } = withScoring;
+    expect(REEVALUATION_JSON_SCHEMA.safeParse(withoutScoring).success).toBe(false);
+  });
+
   it('accepts a representative default-scope fixture', () => {
     const fixture = buildFixture({
       filtersToReevaluate: [

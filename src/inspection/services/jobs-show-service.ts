@@ -10,11 +10,10 @@
  * — the only module under `src/inspection/` allowed to do so.
  */
 
-import { InspectionNotFoundError } from '../errors.js';
-import type { JobShowPayload } from '../state.js';
+import type { JobShowPayload, JobShowRuleEvaluation } from '../state.js';
 import { formatDisplayScore } from '../../scoring/score-formula.js';
-import { resolveJobIdentifier } from '../../persistence/identifiers.js';
 import type { Repositories } from '../../persistence/repositories/index.js';
+import { findJobForInspection } from './job-identifier.js';
 
 export interface JobsShowServiceOptions {
   readonly repositories: Repositories;
@@ -39,48 +38,18 @@ export class JobsShowService {
   constructor(private readonly repositories: Repositories) {}
 
   async show(identifier: string): Promise<JobShowPayload> {
-    // Step 1: resolve the identifier into `{ jobId? , sourceJobId? }`.
-    // `resolveJobIdentifier` throws `InvalidIdentifierError` on every
-    // malformed form; we translate that into the inspection-typed error.
-    let resolution: { readonly jobId?: number; readonly sourceJobId?: string };
-    try {
-      resolution = resolveJobIdentifier(identifier);
-    } catch {
-      throw new InspectionNotFoundError(
-        'jobs_show_invalid_identifier',
-        `jobs show: identifier "${identifier}" is not a valid job reference.`,
-        { identifier },
-      );
-    }
-
-    // Step 2: fetch the JobRow. Try jobId first (canonical), fall back
-    // to sourceJobId (numeric LinkedIn form).
-    let row =
-      resolution.jobId !== undefined
-        ? await this.repositories.jobs.findById(resolution.jobId)
-        : null;
-    if (row === null && resolution.sourceJobId !== undefined) {
-      row = await this.repositories.jobs.findBySourceJobId(resolution.sourceJobId);
-    }
-    if (row === null) {
-      throw new InspectionNotFoundError(
-        'jobs_show_not_found',
-        `jobs show: no job found for "${identifier}".`,
-        {
-          identifier,
-          jobId: resolution.jobId ?? null,
-          sourceJobId: resolution.sourceJobId ?? null,
-        },
-      );
-    }
+    // Steps 1-2: resolve the identifier and fetch the job row.
+    const row = await findJobForInspection(this.repositories, identifier);
 
     // Step 3: fetch the supporting rows in parallel.
-    const [discoveryHistory, filterResults, scoreResults, attempts] = await Promise.all([
-      this.repositories.jobs.listDiscoveryEventsByJob(row.id),
-      this.repositories.filterResults.listByJob(row.id),
-      this.repositories.scoreResults.listByJob(row.id),
-      this.repositories.jobs.listExtractionAttemptsByJob(row.id),
-    ]);
+    const [discoveryHistory, filterResults, scoreResults, attempts, decisionRow] =
+      await Promise.all([
+        this.repositories.jobs.listDiscoveryEventsByJob(row.id),
+        this.repositories.filterResults.listByJob(row.id),
+        this.repositories.scoreResults.listByJob(row.id),
+        this.repositories.jobs.listExtractionAttemptsByJob(row.id),
+        this.repositories.jobDecisions.findByJobId(row.id),
+      ]);
 
     void attempts; // attempts feed the test fixtures; the show
     // payload does not surface them directly.
@@ -117,6 +86,8 @@ export class JobsShowService {
             : rejectionReasonsAsStrings(activeFilter.rejectionReasons),
         filteredAt: activeFilter === null ? null : activeFilter.timestamp,
         hasHistory: historyHasAny,
+        configVersionId: activeFilter === null ? null : activeFilter.filterConfigVersionId,
+        rules: ruleEvaluations(activeFilter?.rulesEvaluated),
       },
       currentScore: {
         overallScore: activeScore === null ? null : activeScore.overallScore,
@@ -130,6 +101,18 @@ export class JobsShowService {
         recommendationSummary: activeScore?.recommendationSummary ?? null,
         timestamp: activeScore === null ? null : activeScore.timestamp,
         hasHistory: scoreHistoryHasAny,
+        success: activeScore?.success ?? false,
+        errorCode: activeScore?.errorCode ?? null,
+        model: activeScore?.model ?? null,
+        reasoningEffort: activeScore?.reasoningEffort ?? null,
+        promptVersion: activeScore?.promptVersion ?? null,
+        rubricVersion: activeScore?.rubricVersion ?? null,
+      },
+      decision: {
+        status: decisionRow?.status ?? null,
+        note: decisionRow?.note ?? null,
+        seenAt: decisionRow?.seenAt ?? null,
+        updatedAt: decisionRow?.updatedAt ?? null,
       },
       timestamps: {
         firstDiscoveredAt: row.firstDiscoveryTimestamp,
@@ -150,7 +133,7 @@ export class JobsShowService {
  * Project a persisted JSON column typed `readonly unknown[] | null`
  * into a `readonly string[]`. Non-string values are stringified.
  */
-function rejectionReasonsAsStrings(value: readonly unknown[]): readonly string[] {
+export function rejectionReasonsAsStrings(value: readonly unknown[]): readonly string[] {
   const out: string[] = [];
   for (const v of value) {
     if (typeof v === 'string') out.push(v);
@@ -165,6 +148,56 @@ function scoreStringField(value: readonly unknown[] | null | undefined): readonl
   for (const v of value) {
     if (typeof v === 'string') out.push(v);
     else out.push(String(v));
+  }
+  return out;
+}
+
+const RULE_FIELDS: readonly JobShowRuleEvaluation['field'][] = [
+  'company',
+  'title',
+  'description',
+  'seniority',
+  'languages',
+];
+
+const RULE_OUTCOMES: readonly JobShowRuleEvaluation['outcome'][] = [
+  'passed',
+  'failed',
+  'abstained',
+];
+
+/**
+ * Project the persisted `rules_evaluated_json` column onto the payload's rule
+ * shape. A stored entry that cannot satisfy the shape (not an object, a
+ * non-string `ruleId` / `reason`, a `field` or `outcome` outside the union) is
+ * skipped so a corrupt row can never break the page; the valid siblings
+ * survive. A non-object `details` becomes `{}`.
+ */
+function ruleEvaluations(value: readonly unknown[] | undefined): readonly JobShowRuleEvaluation[] {
+  if (value === undefined) return [];
+  const out: JobShowRuleEvaluation[] = [];
+  for (const entry of value) {
+    if (entry === null || typeof entry !== 'object') continue;
+    const record = entry as Record<string, unknown>;
+    const ruleId = record['ruleId'];
+    const field = record['field'];
+    const outcome = record['outcome'];
+    const reason = record['reason'];
+    if (typeof ruleId !== 'string' || typeof reason !== 'string') continue;
+    if (!RULE_FIELDS.includes(field as JobShowRuleEvaluation['field'])) continue;
+    if (!RULE_OUTCOMES.includes(outcome as JobShowRuleEvaluation['outcome'])) continue;
+    const rawDetails = record['details'];
+    const details =
+      rawDetails !== null && typeof rawDetails === 'object' && !Array.isArray(rawDetails)
+        ? (rawDetails as Readonly<Record<string, unknown>>)
+        : {};
+    out.push({
+      ruleId,
+      field: field as JobShowRuleEvaluation['field'],
+      outcome: outcome as JobShowRuleEvaluation['outcome'],
+      reason,
+      details,
+    });
   }
   return out;
 }

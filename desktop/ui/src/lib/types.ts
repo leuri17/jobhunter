@@ -5,6 +5,7 @@
 // payloads without depending on each core barrel directly.
 
 import type { AiProviderId, OperationalConfig } from '@jobhunter/core/config';
+import type { ReevaluationPlan } from '@jobhunter/core/reevaluation';
 import type {
   ProfileApprovalSummary,
   ProfileExtractionStatus,
@@ -24,12 +25,18 @@ import type {
   WorkExperience,
 } from '@jobhunter/core/profile';
 import type {
+  JobHistoryFilterResult,
+  JobHistoryPayload,
+  JobHistoryScoreResult,
+  JobHistoryTokenUsage,
   JobListDecision,
   JobListRow,
   JobListSort,
   JobListState,
   JobListTriageFilter,
+  JobShowDecision,
   JobShowPayload,
+  JobShowRuleEvaluation,
   RunListRow,
   RunShowPayload,
 } from '@jobhunter/core/inspection';
@@ -43,12 +50,18 @@ import type {
 // Re-export the inferred types under their original names for callers that
 // import directly from `./types`.
 export type {
+  JobHistoryFilterResult,
+  JobHistoryPayload,
+  JobHistoryScoreResult,
+  JobHistoryTokenUsage,
   JobListDecision,
   JobListRow,
   JobListSort,
   JobListState,
   JobListTriageFilter,
+  JobShowDecision,
   JobShowPayload,
+  JobShowRuleEvaluation,
   RunListRow,
   RunShowPayload,
   OperationalConfig,
@@ -230,6 +243,11 @@ export interface EditProfileResponse {
   readonly derived: boolean;
 }
 
+export interface ReevaluateJobsResponse {
+  readonly schemaVersion: 1;
+  readonly plan: ReevaluationPlan;
+}
+
 /** Query parameters of `GET /api/jobs`. */
 export interface ListJobsParams {
   readonly state: JobListState;
@@ -255,6 +273,10 @@ export interface ListJobsResponse {
 }
 
 export interface GetJobResponse extends JobShowPayload {
+  readonly schemaVersion: 1;
+}
+
+export interface GetJobHistoryResponse extends JobHistoryPayload {
   readonly schemaVersion: 1;
 }
 

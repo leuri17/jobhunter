@@ -121,4 +121,64 @@ describe('AiProviderRequestMetadataRepository', () => {
     expect(rows).toHaveLength(1);
     expect(rows[0]?.relatedEntityId).toBe(100);
   });
+
+  it('listByRelatedEntities returns nothing for an empty id list', async () => {
+    await repo.insert({
+      operationType: 'job_scoring',
+      relatedEntityType: 'score_result',
+      relatedEntityId: 100,
+      inputHashes: [],
+      promptVersion: 'p1',
+      structuredOutputSchemaVersion: 1,
+      model: 'gpt-5.6-sol',
+      reasoningEffort: 'medium',
+      configJson: {},
+      attemptCount: 1,
+      startTimestamp: '2026-08-05T10:00:00.000Z',
+      success: true,
+    });
+
+    expect(await repo.listByRelatedEntities('score_result', [])).toEqual([]);
+  });
+
+  it('listByRelatedEntities returns only the requested ids, newest first', async () => {
+    const insertFor = async (relatedEntityId: number, startTimestamp: string): Promise<number> =>
+      repo.insert({
+        operationType: 'job_scoring',
+        relatedEntityType: 'score_result',
+        relatedEntityId,
+        inputHashes: [],
+        promptVersion: 'p1',
+        structuredOutputSchemaVersion: 1,
+        model: 'gpt-5.6-sol',
+        reasoningEffort: 'medium',
+        configJson: {},
+        attemptCount: 1,
+        startTimestamp,
+        success: true,
+      });
+
+    await insertFor(100, '2026-08-05T10:00:00.000Z');
+    await insertFor(200, '2026-08-05T10:03:00.000Z');
+    await insertFor(300, '2026-08-05T10:01:00.000Z');
+    await insertFor(999, '2026-08-05T10:02:00.000Z');
+    // A row with no related entity must never match.
+    await repo.insert({
+      operationType: 'job_scoring',
+      inputHashes: [],
+      promptVersion: 'p1',
+      structuredOutputSchemaVersion: 1,
+      model: 'gpt-5.6-sol',
+      reasoningEffort: 'medium',
+      configJson: {},
+      attemptCount: 1,
+      startTimestamp: '2026-08-05T10:04:00.000Z',
+      success: true,
+    });
+
+    const rows = await repo.listByRelatedEntities('score_result', [100, 200, 300]);
+
+    expect(rows.map((row) => row.relatedEntityId)).toEqual([200, 300, 100]);
+    expect(rows.every((row) => row.relatedEntityType === 'score_result')).toBe(true);
+  });
 });

@@ -100,3 +100,15 @@ describe('ACTION_GUIDANCE profile keys', () => {
     expect(ACTION_GUIDANCE.profileApprove.actionLabel.length).toBeGreaterThan(0);
   });
 });
+
+describe('ACTION_GUIDANCE job keys', () => {
+  it('defines guidance for triage write failures', () => {
+    expect(ACTION_GUIDANCE.jobsTriage.message).toContain('selection');
+    expect(ACTION_GUIDANCE.jobsTriage.actionLabel.length).toBeGreaterThan(0);
+  });
+
+  it('defines guidance for a failed re-evaluation', () => {
+    expect(ACTION_GUIDANCE.jobReevaluate.message).toContain('re-evaluated');
+    expect(ACTION_GUIDANCE.jobReevaluate.actionLabel).toBe('Try again');
+  });
+});

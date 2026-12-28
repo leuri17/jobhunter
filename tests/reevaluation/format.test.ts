@@ -58,6 +58,7 @@ function basePlan(overrides: Partial<ReevaluationPlan> = {}): ReevaluationPlan {
     jobsToScore: [],
     skipped: [],
     scoringPlan: null,
+    jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
     totals: {
       filtersRerun: 0,
       scoresRerun: 0,

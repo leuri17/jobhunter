@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { StickyNoteIcon } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -20,7 +21,7 @@ import {
 import { describeRejectionReason } from '@/components/shared/features/filters/rejection-reasons';
 import type { JobListDecision } from '@/lib/types';
 import { rowTitle, type JobRowDiagnostic, type JobRowViewModel } from './job-row-view-model';
-import type { JobState } from './jobs-search-schema';
+import type { JobState, JobsSearchPatch } from './jobs-search-schema';
 
 const MAX_VISIBLE_REASONS = 3;
 
@@ -28,7 +29,8 @@ export interface JobListTableProps {
   readonly rows: readonly JobRowViewModel[];
   readonly state: JobState;
   readonly selected: ReadonlySet<number>;
-  readonly onOpen: (row: JobRowViewModel) => void;
+  /** The search the detail link carries, so the detail page's prev/next matches this result set. */
+  readonly linkSearch: JobsSearchPatch;
   readonly onToggleRow: (internalId: number, shiftKey: boolean) => void;
   readonly onToggleAll: () => void;
   readonly onRowFocus?: (index: number) => void;
@@ -92,7 +94,7 @@ interface JobRowProps {
   readonly showScoreColumn: boolean;
   readonly showVerdict: boolean;
   readonly selected: boolean;
-  readonly onOpen: (row: JobRowViewModel) => void;
+  readonly linkSearch: JobsSearchPatch;
   readonly onToggleRow: (internalId: number, shiftKey: boolean) => void;
   readonly onRowFocus: ((index: number) => void) | undefined;
 }
@@ -103,7 +105,7 @@ function JobRow({
   showScoreColumn,
   showVerdict,
   selected,
-  onOpen,
+  linkSearch,
   onToggleRow,
   onRowFocus,
 }: JobRowProps) {
@@ -121,15 +123,16 @@ function JobRow({
         />
       </TableCell>
       <TableCell className="whitespace-normal py-2.5">
-        <button
-          type="button"
+        <Link
+          to="/jobs/$jobId"
+          params={{ jobId: row.id }}
+          search={linkSearch}
           data-job-row-index={index}
-          onClick={() => onOpen(row)}
           onFocus={() => onRowFocus?.(index)}
           className="break-words text-left text-sm font-medium hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           {title}
-        </button>
+        </Link>
         {row.kind === 'job' ? (
           <>
             <p className="text-xs break-words text-muted-foreground">
@@ -180,7 +183,7 @@ export function JobListTable({
   rows,
   state,
   selected,
-  onOpen,
+  linkSearch,
   onToggleRow,
   onToggleAll,
   onRowFocus,
@@ -223,7 +226,7 @@ export function JobListTable({
               showScoreColumn={showScoreColumn}
               showVerdict={showVerdict}
               selected={selected.has(row.internalId)}
-              onOpen={onOpen}
+              linkSearch={linkSearch}
               onToggleRow={onToggleRow}
               onRowFocus={onRowFocus}
             />

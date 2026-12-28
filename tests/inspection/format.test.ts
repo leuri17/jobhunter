@@ -261,6 +261,16 @@ describe('formatJobShow', () => {
       rejectionReasons: [],
       filteredAt: '2026-08-20T10:00:00.000Z',
       hasHistory: true,
+      configVersionId: 4,
+      rules: [
+        {
+          ruleId: 'excluded-companies',
+          field: 'company',
+          outcome: 'passed',
+          reason: 'company_not_excluded',
+          details: {},
+        },
+      ],
     },
     currentScore: {
       overallScore: 85,
@@ -280,6 +290,18 @@ describe('formatJobShow', () => {
       recommendationSummary: 'Recommend',
       timestamp: '2026-08-20T10:00:00.000Z',
       hasHistory: true,
+      success: true,
+      errorCode: null,
+      model: 'gpt-5.6-sol',
+      reasoningEffort: 'medium',
+      promptVersion: 'prompt-v1',
+      rubricVersion: 'rubric-v1',
+    },
+    decision: {
+      status: null,
+      note: null,
+      seenAt: null,
+      updatedAt: null,
     },
     timestamps: {
       firstDiscoveredAt: '2026-08-20T09:00:00.000Z',

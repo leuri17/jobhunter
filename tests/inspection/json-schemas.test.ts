@@ -227,6 +227,16 @@ const jobShowPayload = {
     rejectionReasons: [],
     filteredAt: TS,
     hasHistory: true,
+    configVersionId: 4,
+    rules: [
+      {
+        ruleId: 'excluded-companies',
+        field: 'company' as const,
+        outcome: 'passed' as const,
+        reason: 'company_not_excluded',
+        details: {},
+      },
+    ],
   },
   currentScore: {
     overallScore: 85,
@@ -240,6 +250,18 @@ const jobShowPayload = {
     recommendationSummary: 'Recommend',
     timestamp: TS,
     hasHistory: true,
+    success: true,
+    errorCode: null,
+    model: 'gpt-5.6-sol',
+    reasoningEffort: 'medium',
+    promptVersion: 'prompt-v1',
+    rubricVersion: 'rubric-v1',
+  },
+  decision: {
+    status: null,
+    note: null,
+    seenAt: null,
+    updatedAt: null,
   },
   timestamps: {
     firstDiscoveredAt: TS,
@@ -530,6 +552,50 @@ describe('JobShowJsonSchema', () => {
       timestamps: { ...jobShowPayload.timestamps, firstDiscoveredAt: 'not-a-date' },
     };
     const result = JobShowJsonSchema.safeParse(fixture);
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload missing decision', () => {
+    const { decision: _decision, ...withoutDecision } = jobShowPayload;
+    const result = JobShowJsonSchema.safeParse(withoutDecision);
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a rule evaluation whose outcome is outside the union', () => {
+    const fixture = {
+      ...jobShowPayload,
+      currentFilter: {
+        ...jobShowPayload.currentFilter,
+        rules: [
+          {
+            ruleId: 'excluded-companies',
+            field: 'company',
+            outcome: 'maybe',
+            reason: 'company_not_excluded',
+            details: {},
+          },
+        ],
+      },
+    };
+    const result = JobShowJsonSchema.safeParse(fixture);
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload missing currentFilter.rules', () => {
+    const { rules: _rules, ...filterWithoutRules } = jobShowPayload.currentFilter;
+    const result = JobShowJsonSchema.safeParse({
+      ...jobShowPayload,
+      currentFilter: filterWithoutRules,
+    });
+    expect(result.success).toBe(false);
+  });
+
+  it('rejects a payload missing currentScore.success', () => {
+    const { success: _success, ...scoreWithoutSuccess } = jobShowPayload.currentScore;
+    const result = JobShowJsonSchema.safeParse({
+      ...jobShowPayload,
+      currentScore: scoreWithoutSuccess,
+    });
     expect(result.success).toBe(false);
   });
 });

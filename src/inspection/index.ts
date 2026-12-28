@@ -36,7 +36,13 @@ export {
   type JobListSortKey,
   type JobListState,
   type JobListTriageFilter,
+  type JobHistoryFilterResult,
+  type JobHistoryPayload,
+  type JobHistoryScoreResult,
+  type JobHistoryTokenUsage,
+  type JobShowDecision,
   type JobShowPayload,
+  type JobShowRuleEvaluation,
   type PipelineRunSearchExecutionRow,
   type RunListRow,
   type RunShowPayload,
@@ -91,6 +97,7 @@ export {
   linkedinJobUrl,
   type JobsShowServiceOptions,
 } from './services/jobs-show-service.js';
+export { JobsHistoryService } from './services/jobs-history-service.js';
 export {
   RunsListService,
   summariseSearchErrors,

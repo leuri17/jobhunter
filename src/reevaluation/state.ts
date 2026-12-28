@@ -145,6 +145,16 @@ export interface ReevaluationPlan {
   readonly jobsToScore: readonly ReevaluationPlanEntry[];
   readonly skipped: readonly ReevaluationSkippedEntry[];
   readonly scoringPlan: ScoringPlan | null;
+  /**
+   * The scoring model pair the plan was built against. Present on every plan
+   * — including `filters-only` and empty dry-runs — so a confirmation dialog
+   * can state exactly which model a scoring request would go to without
+   * reading anything outside the plan.
+   */
+  readonly jobScoring: {
+    readonly model: string;
+    readonly reasoningEffort: string;
+  };
   readonly totals: ReevaluationTotals;
 }
 

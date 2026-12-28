@@ -107,6 +107,7 @@ describe('buildReevaluationPlan', () => {
       skipped,
       scoringPlan: BASE_SCORING_PLAN,
       scoringDeclinedByUser: false,
+      jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
     });
 
     expect(plan.schemaVersion).toBe(REEVALUATION_SCHEMA_VERSION);
@@ -139,6 +140,7 @@ describe('buildReevaluationPlan', () => {
       skipped: [],
       scoringPlan: null,
       scoringDeclinedByUser: false,
+      jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
     });
 
     expect(plan.dryRun).toBe(true);
@@ -166,6 +168,7 @@ describe('buildReevaluationPlan', () => {
       skipped: [],
       scoringPlan: BASE_SCORING_PLAN,
       scoringDeclinedByUser: false,
+      jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
     });
 
     expect(plan.scope).toBe('scores-only');
@@ -190,6 +193,7 @@ describe('buildReevaluationPlan', () => {
       skipped: [],
       scoringPlan: BASE_SCORING_PLAN,
       scoringDeclinedByUser: false,
+      jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
     });
 
     expect(plan.totals.scoresRerun).toBe(2);
@@ -205,6 +209,7 @@ describe('buildReevaluationPlan', () => {
       skipped: [],
       scoringPlan: null,
       scoringDeclinedByUser: false,
+      jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
     });
 
     expect(plan.filtersToReevaluate).toEqual([]);
@@ -232,6 +237,7 @@ describe('buildReevaluationPlan', () => {
       skipped: [],
       scoringPlan: null,
       scoringDeclinedByUser: false,
+      jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
     });
 
     expect(plan.scope).toBe('job');
@@ -251,6 +257,7 @@ describe('buildReevaluationPlan', () => {
       skipped: [],
       scoringPlan: BASE_SCORING_PLAN,
       scoringDeclinedByUser: false,
+      jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
     });
 
     expect(plan.totals.scoresInvalidated).toBe(2);
@@ -267,12 +274,29 @@ describe('buildReevaluationPlan', () => {
       skipped: [],
       scoringPlan: BASE_SCORING_PLAN,
       scoringDeclinedByUser: true,
+      jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
     });
 
     expect(plan.totals.scoringDeclinedByUser).toBe(true);
     // The entries were not executed; the totals reflect the
     // would-have-been plan but the decline flag is recorded.
     expect(plan.totals.scoresRerun).toBe(1);
+  });
+
+  it('carries the scoring model pair through to the plan', () => {
+    const plan = buildReevaluationPlan({
+      scope: 'default',
+      dryRun: true,
+      jobId: null,
+      filterEntries: [],
+      scoreEntries: [],
+      skipped: [],
+      scoringPlan: null,
+      scoringDeclinedByUser: false,
+      jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
+    });
+
+    expect(plan.jobScoring).toEqual({ model: 'gpt-5.6-sol', reasoningEffort: 'medium' });
   });
 
   it('dryRun with a numeric LinkedIn sourceJobId is preserved verbatim', () => {
@@ -296,6 +320,7 @@ describe('buildReevaluationPlan', () => {
       skipped: [],
       scoringPlan: null,
       scoringDeclinedByUser: false,
+      jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
     });
 
     expect(plan.jobId).toBe('3857123456');
@@ -318,6 +343,7 @@ describe('buildReevaluationPlan', () => {
       skipped,
       scoringPlan: null,
       scoringDeclinedByUser: false,
+      jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
     });
 
     expect(plan.skipped).toHaveLength(3);

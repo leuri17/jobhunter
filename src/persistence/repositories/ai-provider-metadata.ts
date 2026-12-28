@@ -1,4 +1,4 @@
-import { and, desc, eq, gte } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray } from 'drizzle-orm';
 import { z } from 'zod';
 
 import { aiProviderRequestMetadata } from '../schema.js';
@@ -155,6 +155,31 @@ export class AiProviderRequestMetadataRepository {
         and(
           eq(aiProviderRequestMetadata.relatedEntityType, entityType),
           eq(aiProviderRequestMetadata.relatedEntityId, entityId),
+        ),
+      )
+      .orderBy(desc(aiProviderRequestMetadata.startTimestamp))
+      .all();
+    return rows.map(rowFromRecord);
+  }
+
+  /**
+   * Batch lookup: every metadata row for the supplied entity ids, newest
+   * `startTimestamp` first. Returns an empty array without a DB round-trip
+   * when `entityIds` is empty (Drizzle's `inArray` rejects empty inputs), and
+   * never matches a row whose `relatedEntityId` is `null`.
+   */
+  async listByRelatedEntities(
+    entityType: AiProviderEntityRefType,
+    entityIds: readonly number[],
+  ): Promise<readonly AiProviderRequestMetadataRow[]> {
+    if (entityIds.length === 0) return [];
+    const rows = this.ctx.db
+      .select()
+      .from(aiProviderRequestMetadata)
+      .where(
+        and(
+          eq(aiProviderRequestMetadata.relatedEntityType, entityType),
+          inArray(aiProviderRequestMetadata.relatedEntityId, [...entityIds]),
         ),
       )
       .orderBy(desc(aiProviderRequestMetadata.startTimestamp))

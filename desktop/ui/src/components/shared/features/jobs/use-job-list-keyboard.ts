@@ -10,6 +10,8 @@ export interface JobListKeyboardOptions {
   readonly onClearSelection: () => void;
   /** Moves DOM focus to the row's title button. */
   readonly focusRow: (index: number) => void;
+  /** Restores the statuses a `hidden` write replaced. Omitted while none is pending. */
+  readonly onUndo?: () => void;
 }
 
 export interface JobListKeyboard {
@@ -67,6 +69,7 @@ export function useJobListKeyboard(options: JobListKeyboardOptions): JobListKeyb
     onFocusSearch,
     onClearSelection,
     focusRow,
+    onUndo,
   } = options;
   const [focusedIndex, setFocusedIndex] = useState(-1);
 
@@ -121,6 +124,11 @@ export function useJobListKeyboard(options: JobListKeyboardOptions): JobListKeyb
           event.preventDefault();
           onSetStatus(focusedIndex, STATUS_BY_KEY[event.key] ?? null);
           return;
+        case 'u':
+          if (onUndo === undefined) return;
+          event.preventDefault();
+          onUndo();
+          return;
         case '/':
           event.preventDefault();
           onFocusSearch();
@@ -147,6 +155,7 @@ export function useJobListKeyboard(options: JobListKeyboardOptions): JobListKeyb
     onFocusSearch,
     onClearSelection,
     focusRow,
+    onUndo,
   ]);
 
   return { focusedIndex, setFocusedIndex };

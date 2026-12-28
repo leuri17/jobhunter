@@ -261,6 +261,26 @@ export interface JobListResult {
   readonly returned: number;
 }
 
+/** One rule the deterministic filter engine evaluated for a job. */
+export interface JobShowRuleEvaluation {
+  readonly ruleId: string;
+  readonly field: 'company' | 'title' | 'description' | 'seniority' | 'languages';
+  readonly outcome: 'passed' | 'failed' | 'abstained';
+  readonly reason: string;
+  readonly details: Readonly<Record<string, unknown>>;
+}
+
+/**
+ * The user's own triage state for a job. Every field is `null` when the job has
+ * no `job_decisions` row, so a consumer never has to branch on the row itself.
+ */
+export interface JobShowDecision {
+  readonly status: 'saved' | 'applied' | 'hidden' | null;
+  readonly note: string | null;
+  readonly seenAt: string | null;
+  readonly updatedAt: string | null;
+}
+
 /**
  * Full payload for `jobs show <job-id>`.
  * Captures the full job row + discovery history + current filter +
@@ -290,6 +310,8 @@ export interface JobShowPayload {
     readonly rejectionReasons: readonly string[];
     readonly filteredAt: string | null;
     readonly hasHistory: boolean;
+    readonly configVersionId: number | null;
+    readonly rules: readonly JobShowRuleEvaluation[];
   };
   readonly currentScore: {
     readonly overallScore: number | null;
@@ -307,7 +329,19 @@ export interface JobShowPayload {
     readonly recommendationSummary: string | null;
     readonly timestamp: string | null;
     readonly hasHistory: boolean;
+    /**
+     * `false` both when the job has no active score row and when the active row
+     * failed — `overallScore` alone cannot tell those apart, because the column
+     * is non-null on a failed row.
+     */
+    readonly success: boolean;
+    readonly errorCode: string | null;
+    readonly model: string | null;
+    readonly reasoningEffort: string | null;
+    readonly promptVersion: string | null;
+    readonly rubricVersion: string | null;
   };
+  readonly decision: JobShowDecision;
   readonly timestamps: {
     readonly firstDiscoveredAt: string;
     readonly lastRediscoveryAt: string;
@@ -315,6 +349,47 @@ export interface JobShowPayload {
     readonly createdAt: string;
     readonly updatedAt: string;
   };
+}
+
+/**
+ * One row of the job-history payload's `filterResults` array.
+ * Newest first; `active` flags the row the current verdict comes from.
+ */
+export interface JobHistoryFilterResult {
+  readonly id: number;
+  readonly timestamp: string;
+  readonly outcome: 'accepted' | 'rejected' | 'error';
+  readonly configVersionId: number;
+  readonly active: boolean;
+  readonly rejectionReasons: readonly string[];
+}
+
+/** Token usage recorded for one scoring request. */
+export interface JobHistoryTokenUsage {
+  readonly promptTokens: number;
+  readonly completionTokens: number;
+}
+
+/** One row of the job-history payload's `scoreResults` array. */
+export interface JobHistoryScoreResult {
+  readonly id: number;
+  readonly timestamp: string;
+  readonly overallScore: number;
+  readonly success: boolean;
+  readonly errorCode: string | null;
+  readonly active: boolean;
+  readonly model: string;
+  readonly reasoningEffort: string;
+  readonly usage: JobHistoryTokenUsage | null;
+}
+
+/**
+ * Every filter result and every score result a job has ever had, newest first,
+ * with the active row flagged.
+ */
+export interface JobHistoryPayload {
+  readonly filterResults: readonly JobHistoryFilterResult[];
+  readonly scoreResults: readonly JobHistoryScoreResult[];
 }
 
 /**

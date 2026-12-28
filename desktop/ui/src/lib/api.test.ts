@@ -368,4 +368,52 @@ describe('api', () => {
     expect(calledInit.method).toBe('POST');
     expect(calledInit.body).toBeUndefined();
   });
+
+  it('api.getJobHistory GETs /api/jobs/:id/history', async () => {
+    (fetch as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          schemaVersion: 1,
+          filterResults: [
+            {
+              id: 12,
+              timestamp: '2026-12-20T09:00:00.000Z',
+              outcome: 'rejected',
+              configVersionId: 4,
+              active: false,
+              rejectionReasons: ['excluded_company:Globex'],
+            },
+          ],
+          scoreResults: [
+            {
+              id: 31,
+              timestamp: '2026-12-21T09:00:00.000Z',
+              overallScore: 82,
+              success: true,
+              errorCode: null,
+              active: true,
+              model: 'gpt-5.6-sol',
+              reasoningEffort: 'medium',
+              usage: { promptTokens: 4120, completionTokens: 380 },
+            },
+          ],
+        }),
+        { status: 200 },
+      ),
+    );
+
+    const result = await api.getJobHistory('job_1');
+
+    expect(result.schemaVersion).toBe(1);
+    expect(result.filterResults[0]?.outcome).toBe('rejected');
+    expect(result.scoreResults[0]?.usage).toEqual({
+      promptTokens: 4120,
+      completionTokens: 380,
+    });
+    const [calledUrl, calledInit] = (fetch as unknown as ReturnType<typeof vi.fn>).mock
+      .calls[0] as [string, RequestInit];
+    expect(calledUrl).toMatch(/\/api\/jobs\/job_1\/history$/);
+    expect(calledInit.method).toBe('GET');
+    expect(calledInit.body).toBeUndefined();
+  });
 });

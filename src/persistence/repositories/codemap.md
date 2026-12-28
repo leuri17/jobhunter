@@ -79,6 +79,9 @@ asc / desc` from `drizzle-orm`.
    - `JobRepository.listExtractionAttemptsByJobIn(jobIds)` — used by
      `JobsListService` to compute the `latestFailedAttemptByJobId`
      partition without a per-row SELECT.
+   - `AiProviderRequestMetadataRepository.listByRelatedEntities(entityType, ids)`
+     — one batched read of the token-usage rows behind a job's score results,
+     used by `JobsHistoryService` instead of a per-score-row SELECT.
      Each short-circuits on empty input (no DB round-trip). Ordering
      is not guaranteed; callers key by primary `id`.
 7. **SHA-256 deduplication**: `ProfileSourceRepository.insert` is strict
@@ -111,9 +114,11 @@ review-service,rejection-service,identifier-resolution}.ts` — full profile
   `filterResults`, `profileVersions`, `pipelineRuns`.
 - `src/diagnostics/manager.ts`, `src/diagnostics/manager-default.ts` — use
   `diagnostics`.
-- `src/inspection/services/{jobs-list,jobs-show,runs-list,runs-show}-service.ts`
+- `src/inspection/services/{jobs-list,jobs-show,jobs-history,runs-list,runs-show}-service.ts`
   — read-only inspection; `JobsListService` leans on `JobRepository.listPage`
   (ordering, filtering, `LIMIT`/`OFFSET` and the count in one transaction),
+  `JobsHistoryService` on `aiProviderMetadata.listByRelatedEntities` for the
+  token usage behind a job's score results,
   `RunsShowService` on `PipelineRunRepository.findWithDetails`.
 - `src/init/init-service.ts` — uses `applicationMetadata` for the
   `initialized_at` marker.

@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '@/lib/api';
 import { ACTION_GUIDANCE } from '@/lib/error-surfaces';
 import { Button } from '@/components/ui/button';
@@ -9,7 +9,6 @@ import { PageHeader, PageHeaderTitle } from '@/components/shared/layout/page-hea
 import { ApiErrorDialog } from '@/components/shared/ui/api-error-dialog';
 import { ListErrorState, ListSkeleton } from '@/components/shared/ui/list-states';
 import { JobBulkBar } from '@/components/shared/features/jobs/job-bulk-bar';
-import { JobDetailDrawer } from '@/components/shared/features/jobs/job-detail-drawer';
 import { JobListTable } from '@/components/shared/features/jobs/job-list-table';
 import {
   rowTitle,
@@ -21,15 +20,24 @@ import { JobsToolbar, type NavigateOptions } from '@/components/shared/features/
 import { useJobDecision } from '@/components/shared/features/jobs/use-job-decision';
 import { useJobListKeyboard } from '@/components/shared/features/jobs/use-job-list-keyboard';
 import {
+  consumeReturnFocusJobId,
+  jobsListSession,
+} from '@/components/shared/features/jobs/jobs-list-session';
+import { useJobsScrollRestoration } from '@/components/shared/features/jobs/use-jobs-scroll-restoration';
+import {
   JobsSearchSchema,
   buildJobsSearch,
   withSearchDefaults,
   type JobsSearch,
   type JobsSearchPatch,
 } from '@/components/shared/features/jobs/jobs-search-schema';
-import type { ListJobsParams, TriageStatus } from '@/lib/types';
+import {
+  JOBS_PAGE_SIZE,
+  jobsListQueryKey,
+  listJobsParams,
+} from '@/components/shared/features/jobs/jobs-list-query';
+import type { TriageStatus } from '@/lib/types';
 
-const PAGE_SIZE = 50;
 const SUBTITLE = 'Jobs your filters accepted, and the ones you decided about.';
 
 const STATUS_LABELS: Readonly<Record<TriageStatus, string>> = {
@@ -63,19 +71,6 @@ function JobsRoute() {
   return <JobsPage search={search} onNavigate={onNavigate} />;
 }
 
-function listParams(search: JobsSearch): ListJobsParams {
-  return {
-    state: search.state,
-    limit: PAGE_SIZE,
-    page: search.page,
-    sort: search.sort,
-    ...(search.q !== undefined ? { q: search.q } : {}),
-    ...(search.run !== undefined ? { run: search.run } : {}),
-    ...(search.triage !== undefined ? { triage: search.triage } : {}),
-    ...(search.minScore !== undefined ? { minScore: search.minScore } : {}),
-  };
-}
-
 export interface JobsPageProps {
   readonly search: JobsSearch;
   readonly onNavigate: (patch: JobsSearchPatch, options?: NavigateOptions) => void;
@@ -87,10 +82,19 @@ interface JobsPagerProps {
   readonly total: number;
   readonly page: number;
   readonly lastPage: number;
+  readonly canUndo: boolean;
   readonly onNavigate: (patch: JobsSearchPatch) => void;
 }
 
-function JobsPager({ offset, returned, total, page, lastPage, onNavigate }: JobsPagerProps) {
+function JobsPager({
+  offset,
+  returned,
+  total,
+  page,
+  lastPage,
+  canUndo,
+  onNavigate,
+}: JobsPagerProps) {
   return (
     <div className="flex flex-col gap-2">
       <div className="flex items-center justify-between gap-4">
@@ -117,8 +121,9 @@ function JobsPager({ offset, returned, total, page, lastPage, onNavigate }: Jobs
         </div>
       </div>
       <p className="text-xs text-muted-foreground">
-        j/k move · Enter open · x select · s save · a applied · h hide · c clear · / search · Esc
-        clear selection
+        {`j/k move · Enter open · x select · s save · a applied · h hide · c clear · / search · Esc clear selection${
+          canUndo ? ' · u undo' : ''
+        }`}
       </p>
     </div>
   );
@@ -146,20 +151,22 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
     [navigateProp, search.minScore],
   );
 
-  const queryClient = useQueryClient();
-  const { setStatus, bulkSetStatus, markSeen, pending, error, clearError } = useJobDecision();
+  const navigate = useNavigate();
+  const { setStatus, bulkSetStatus, pending, error, clearError, undo, canUndo } = useJobDecision();
 
   const searchInputRef = useRef<HTMLInputElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const arrivalFocusRef = useRef(false);
   const lastToggledRef = useRef<number | null>(null);
   const lastWriteRef = useRef<LastWrite | null>(null);
   const [selected, setSelected] = useState<ReadonlySet<number>>(() => new Set());
-  const [openJobId, setOpenJobId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState('');
   const [triageAnnouncement, setTriageAnnouncement] = useState('');
 
   const list = useQuery({
-    queryKey: ['jobs', search],
-    queryFn: () => api.listJobs(listParams(search)),
+    queryKey: jobsListQueryKey(search),
+    queryFn: () => api.listJobs(listJobsParams(search)),
     enabled: search.state !== 'failed',
   });
 
@@ -168,7 +175,7 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
     [list.data],
   );
   const total = list.data?.total ?? 0;
-  const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const lastPage = Math.max(1, Math.ceil(total / JOBS_PAGE_SIZE));
   const empty = list.isSuccess && rows.length === 0;
   const hasFilters =
     search.q !== undefined ||
@@ -242,17 +249,17 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
     );
   }, [rowIds]);
 
-  const openRow = useCallback(
+  const openJob = useCallback(
     (row: JobRowViewModel) => {
       if (row.kind === 'excluded') return;
-      setOpenJobId(row.id);
-      // Opening a job marks it seen; the list is invalidated without a refetch
-      // so the "New" badge clears on the next visit instead of under the user.
-      void markSeen(row.id).then(() => {
-        void queryClient.invalidateQueries({ queryKey: ['jobs'], refetchType: 'none' });
+      jobsListSession.returnFocusJobId = row.id;
+      void navigate({
+        to: '/jobs/$jobId',
+        params: { jobId: row.id },
+        search: buildJobsSearch(search),
       });
     },
-    [markSeen, queryClient],
+    [navigate, search],
   );
 
   const applySingle = useCallback(
@@ -265,7 +272,12 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
           candidate.kind !== 'excluded' && candidate.internalId === internalId,
       );
       const label = status === null ? 'Decision cleared' : STATUS_LABELS[status];
-      setTriageAnnouncement(`${label}: ${row === undefined ? 'job' : rowTitle(row)}`);
+      const title = row === undefined ? 'job' : rowTitle(row);
+      setTriageAnnouncement(
+        status === 'hidden'
+          ? `${label}: ${title}. Undo available — press u.`
+          : `${label}: ${title}`,
+      );
     },
     [rows, setStatus],
   );
@@ -278,10 +290,12 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
       if (!ok) return;
       setSelected(new Set());
       const count = ids.length;
-      setTriageAnnouncement(
+      const message =
         status === null
           ? `${count} ${count === 1 ? 'decision' : 'decisions'} cleared`
-          : `${count} ${count === 1 ? 'job' : 'jobs'} marked as ${status}`,
+          : `${count} ${count === 1 ? 'job' : 'jobs'} marked as ${status}`;
+      setTriageAnnouncement(
+        status === 'hidden' ? `${message}. Undo available — press u.` : message,
       );
     },
     [bulkSetStatus],
@@ -298,11 +312,15 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
     document.querySelector<HTMLElement>(`[data-job-row-index="${index}"]`)?.focus();
   }, []);
 
+  const onUndo = useCallback(() => {
+    void undo();
+  }, [undo]);
+
   const keyboard = useJobListKeyboard({
     rowCount: rows.length,
     onOpen: (index) => {
       const row = rows[index];
-      if (row !== undefined) openRow(row);
+      if (row !== undefined) openJob(row);
     },
     onToggleSelected: (index) => {
       const row = rows[index];
@@ -315,10 +333,43 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
     onFocusSearch: () => searchInputRef.current?.focus(),
     onClearSelection: () => setSelected(new Set()),
     focusRow,
+    ...(canUndo ? { onUndo } : {}),
   });
 
   const { setFocusedIndex } = keyboard;
   const searchKey = JSON.stringify(search);
+  useJobsScrollRestoration(searchKey, pageRef);
+
+  // Focus on arrival (§6.6): the row the user came back from, or the `h1` when
+  // they arrived from somewhere else or that row is no longer on the page.
+  // Waits for the first settled list so the row exists to be focused.
+  useEffect(() => {
+    if (arrivalFocusRef.current) return;
+    if (list.isPending && search.state !== 'failed') return;
+    arrivalFocusRef.current = true;
+
+    const returnJobId = consumeReturnFocusJobId();
+    const container = pageRef.current;
+    if (container === null) return;
+
+    if (returnJobId !== null) {
+      const index = rows.findIndex(
+        (row): row is Exclude<JobRowViewModel, { kind: 'excluded' }> =>
+          row.kind !== 'excluded' && row.id === returnJobId,
+      );
+      const link =
+        index === -1
+          ? null
+          : container.querySelector<HTMLElement>(`[data-job-row-index="${index}"]`);
+      if (link !== null) {
+        link.scrollIntoView?.({ block: 'nearest' });
+        link.focus({ preventScroll: true });
+        return;
+      }
+    }
+    headingRef.current?.focus();
+  }, [list.isPending, rows, search.state]);
+
   useEffect(() => {
     setSelected(new Set());
     lastToggledRef.current = null;
@@ -371,7 +422,7 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
           rows={rows}
           state={search.state}
           selected={selected}
-          onOpen={openRow}
+          linkSearch={buildJobsSearch(search)}
           onToggleRow={toggleRow}
           onToggleAll={toggleAll}
           onRowFocus={setFocusedIndex}
@@ -390,6 +441,7 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
             total={total}
             page={search.page}
             lastPage={lastPage}
+            canUndo={canUndo}
             onNavigate={onNavigate}
           />
         )}
@@ -398,9 +450,11 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div ref={pageRef} className="flex flex-col gap-6">
       <PageHeader>
-        <PageHeaderTitle subtitle={SUBTITLE}>Jobs</PageHeaderTitle>
+        <PageHeaderTitle headingRef={headingRef} subtitle={SUBTITLE}>
+          Jobs
+        </PageHeaderTitle>
       </PageHeader>
 
       <JobsToolbar
@@ -430,10 +484,6 @@ export function JobsPage({ search, onNavigate: navigateProp }: JobsPageProps) {
         onAction={retryLastWrite}
         onDismiss={clearError}
       />
-
-      {openJobId !== null && (
-        <JobDetailDrawer jobId={openJobId} onClose={() => setOpenJobId(null)} />
-      )}
     </div>
   );
 }

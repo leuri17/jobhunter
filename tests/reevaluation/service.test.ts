@@ -628,6 +628,40 @@ describe('ReevaluationService', () => {
   });
 
   // -----------------------------------------------------------------
+  // The scoring model pair travels on the plan so the confirmation
+  // copy never has to look outside it.
+  // -----------------------------------------------------------------
+  it('carries the injected scoring model pair on a dry-run plan', async () => {
+    await insertCompleteJobForReeval(repositories, '1111', pipelineRunId, searchExecutionId);
+
+    const outcome = await makeService({
+      jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'high' },
+    }).execute({
+      scope: 'default',
+      dryRun: true,
+      confirmScoring: false,
+      env: { OPENAI_API_KEY: 'test-key' },
+    });
+
+    expect(outcome.plan.jobScoring).toEqual({ model: 'gpt-5.6-sol', reasoningEffort: 'high' });
+  });
+
+  it('carries the injected scoring model pair on a live plan', async () => {
+    await insertCompleteJobForReeval(repositories, '1111', pipelineRunId, searchExecutionId);
+
+    const outcome = await makeService({
+      jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'low' },
+    }).execute({
+      scope: 'filters-only',
+      dryRun: false,
+      confirmScoring: false,
+      env: { OPENAI_API_KEY: 'test-key' },
+    });
+
+    expect(outcome.plan.jobScoring).toEqual({ model: 'gpt-5.6-sol', reasoningEffort: 'low' });
+  });
+
+  // -----------------------------------------------------------------
   // T14: Default scope with 1 stale score (no filter stale).
   // -----------------------------------------------------------------
   it('T14: default scope with 1 stale score → 0 filter entries + 1 score entry + scoringPlan !== null', async () => {

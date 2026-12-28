@@ -13,6 +13,12 @@ Two-layer split — a pure layer (no I/O) and a service layer:
 
 Priority convention: `0` essential (ID), `1` secondary (Score), `2+` droppable; `NEVER_TRUNCATE_HEADERS = {ID, Score, Error ID}`. Drop is non-reordering — columns are removed tail-first after priority sort, then restored to documented order. `formatJobShow` / `formatRunShow` never truncate stored values; only the run-show diagnostic-reference path uses a width budget.
 
+## Job show and history
+
+`JobShowPayload` gains the filter `rules` (from `rules_evaluated_json`) and `configVersionId`, the score's `model` / `reasoningEffort` / `promptVersion` / `rubricVersion` plus `success` and `errorCode` — `overall_score` is non-null even on a failed active row, so those two are what tell "no score" from "the last attempt failed" — and the user's triage `decision`. A stored rule entry that cannot satisfy the shape is skipped so a corrupt row cannot break the page; the valid siblings survive.
+
+`JobHistoryPayload` (`JobsHistoryService`) answers every `filter_results` and `score_results` row a job has ever had, newest first, with the active row flagged. Token usage is joined from the `ai_provider_request_metadata` rows referencing each score result in one batched read; a stored `tokenUsage` that is not a `{ promptTokens, completionTokens }` pair of finite numbers is reported as `null`. `INSPECTION_SCHEMA_VERSION` stays `1` — every field is additive.
+
 ## Row contract
 
 Every job-shaped `JobListRow` variant (`all`, `scored`, `accepted`, `rejected`, `unscored`, `partial`, `filter-errors`, `scoring-errors`) carries the triage `decision`, one score shape (`score: number | null` plus `displayScore`), the `extraction` status and, for the variants that lacked it, `firstDiscoveredAt`; `rejected` and `all` also carry `rejectionReasons` as a list. `failed` rows have no job and gain nothing. `JobListResult` answers `offset`, `total` and the `query` / `sort` / `triage` refinements alongside `limit` and `returned`.

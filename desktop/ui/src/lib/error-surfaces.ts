@@ -141,6 +141,10 @@ export const ACTION_GUIDANCE = {
     message: 'Nothing was saved. Your selection is still there, so you can try again.',
     actionLabel: 'Try again',
   },
+  jobReevaluate: {
+    message: 'Nothing was re-evaluated. The job is unchanged, so you can try again.',
+    actionLabel: 'Try again',
+  },
 } as const satisfies Record<string, ActionGuidance>;
 
 /**
