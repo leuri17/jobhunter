@@ -289,7 +289,7 @@ non-null even on a failed row.
   verbatim so a new rule never shows an empty cell.
 - **History and model & usage** — fed by `GET /api/jobs/:id/history`
   (`JobsHistoryService`, one batched read for the token usage), fetched only
-  when the payload says there is more than the current row.
+  when the payload says the job has any filter or score row.
 - **Prev / next** — scoped to the current result set by reusing the list
   query's key and parameters, never a second request shape. When the job is not
   on the current page — a deep link with a mismatched `page`, or a job that has

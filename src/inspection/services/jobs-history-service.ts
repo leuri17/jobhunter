@@ -12,22 +12,17 @@
  * — the only module under `src/inspection/` allowed to do so.
  */
 
-import { InspectionNotFoundError } from '../errors.js';
 import type {
   JobHistoryFilterResult,
   JobHistoryPayload,
   JobHistoryScoreResult,
   JobHistoryTokenUsage,
 } from '../state.js';
-import { resolveJobIdentifier } from '../../persistence/identifiers.js';
 import type { FilterResultRow } from '../../persistence/repositories/filter-results.js';
 import type { ScoreResultRow } from '../../persistence/repositories/score-results.js';
 import type { Repositories } from '../../persistence/repositories/index.js';
+import { findJobForInspection } from './job-identifier.js';
 import { rejectionReasonsAsStrings } from './jobs-show-service.js';
-
-export interface JobsHistoryServiceOptions {
-  readonly repositories: Repositories;
-}
 
 /**
  * Read-only service backing `GET /api/jobs/:id/history`.
@@ -40,7 +35,7 @@ export class JobsHistoryService {
   constructor(private readonly repositories: Repositories) {}
 
   async show(identifier: string): Promise<JobHistoryPayload> {
-    const jobId = await this.resolveJobId(identifier);
+    const { id: jobId } = await findJobForInspection(this.repositories, identifier);
 
     const [filterResults, scoreResults] = await Promise.all([
       this.repositories.filterResults.listByJob(jobId),
@@ -55,39 +50,6 @@ export class JobsHistoryService {
         toScoreEntry(row, usageByScoreResultId.get(row.id) ?? null),
       ),
     };
-  }
-
-  private async resolveJobId(identifier: string): Promise<number> {
-    let resolution: { readonly jobId?: number; readonly sourceJobId?: string };
-    try {
-      resolution = resolveJobIdentifier(identifier);
-    } catch {
-      throw new InspectionNotFoundError(
-        'jobs_show_invalid_identifier',
-        `jobs show: identifier "${identifier}" is not a valid job reference.`,
-        { identifier },
-      );
-    }
-
-    let row =
-      resolution.jobId !== undefined
-        ? await this.repositories.jobs.findById(resolution.jobId)
-        : null;
-    if (row === null && resolution.sourceJobId !== undefined) {
-      row = await this.repositories.jobs.findBySourceJobId(resolution.sourceJobId);
-    }
-    if (row === null) {
-      throw new InspectionNotFoundError(
-        'jobs_show_not_found',
-        `jobs show: no job found for "${identifier}".`,
-        {
-          identifier,
-          jobId: resolution.jobId ?? null,
-          sourceJobId: resolution.sourceJobId ?? null,
-        },
-      );
-    }
-    return row.id;
   }
 
   /**

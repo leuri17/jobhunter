@@ -97,10 +97,7 @@ export {
   linkedinJobUrl,
   type JobsShowServiceOptions,
 } from './services/jobs-show-service.js';
-export {
-  JobsHistoryService,
-  type JobsHistoryServiceOptions,
-} from './services/jobs-history-service.js';
+export { JobsHistoryService } from './services/jobs-history-service.js';
 export {
   RunsListService,
   summariseSearchErrors,

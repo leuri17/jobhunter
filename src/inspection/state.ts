@@ -384,8 +384,8 @@ export interface JobHistoryScoreResult {
 }
 
 /**
- * Full history for `jobs show <job-id> --history`: every filter result and
- * every score result the job has ever had, newest first.
+ * Every filter result and every score result a job has ever had, newest first,
+ * with the active row flagged.
  */
 export interface JobHistoryPayload {
   readonly filterResults: readonly JobHistoryFilterResult[];
