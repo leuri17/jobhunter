@@ -16,6 +16,7 @@ import { JobHistorySection } from './job-history-section';
 import { JobModelUsageSection } from './job-model-usage-section';
 import { JobNotesSection } from './job-notes-section';
 import { JobRawPayloadSection } from './job-raw-payload-section';
+import { JobReevaluateDialog } from './job-reevaluate-dialog';
 import { JobScoreSection } from './job-score-section';
 import { JobTriageControls } from './job-triage-controls';
 import { JobVerdictSection } from './job-verdict-section';
@@ -205,7 +206,20 @@ export function JobDetailPage({ jobId, search, onOpenJob, onBack }: JobDetailPag
 
   return (
     <div className="flex flex-col gap-6">
-      <JobDetailHeader payload={payload} headingRef={headingRef} />
+      <JobDetailHeader
+        payload={payload}
+        headingRef={headingRef}
+        reevaluate={
+          <JobReevaluateDialog
+            jobId={payload.id}
+            internalId={payload.internalId}
+            filterOutcome={payload.currentFilter.outcome}
+            onConfirmed={() => {
+              setAnnouncement('Re-evaluated');
+            }}
+          />
+        }
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <JobTriageControls

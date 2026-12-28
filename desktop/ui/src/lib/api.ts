@@ -40,6 +40,7 @@ import type {
   FilterVersionsResponse,
   SaveFilterResponse,
   FilterPreviewResponse,
+  ReevaluateJobsResponse,
   RefilterResponse,
 } from './types.js';
 import type { ConfigPatch } from '@jobhunter/core/config';
@@ -199,11 +200,7 @@ export const api = {
     jobId?: number;
     dryRun?: boolean;
     confirmScoring?: boolean;
-  }) =>
-    // Reevaluation plan shape isn't yet zod-narrowed; the sidecar returns the
-    // service's `plan` field directly. Kept as `unknown` until Phase E adds
-    // a typed schema for reevaluation outcomes.
-    request<{ schemaVersion: 1; plan: unknown }>('POST', '/api/jobs/reevaluate', body),
+  }) => request<ReevaluateJobsResponse>('POST', '/api/jobs/reevaluate', body),
   listRuns: (limit = 20) => request<ListRunsResponse>('GET', `/api/runs?limit=${limit}`),
   getRun: (id: string) => request<GetRunResponse>('GET', `/api/runs/${id}`),
   runPipeline: (requireScoringConfirmation: boolean) =>

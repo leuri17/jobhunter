@@ -242,6 +242,13 @@ export interface EditProfileResponse {
   readonly derived: boolean;
 }
 
+import type { ReevaluationPlan } from '@jobhunter/core/reevaluation';
+
+export interface ReevaluateJobsResponse {
+  readonly schemaVersion: 1;
+  readonly plan: ReevaluationPlan;
+}
+
 /** Query parameters of `GET /api/jobs`. */
 export interface ListJobsParams {
   readonly state: JobListState;
