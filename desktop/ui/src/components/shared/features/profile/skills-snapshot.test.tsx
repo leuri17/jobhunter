@@ -34,6 +34,22 @@ describe('SkillsSnapshot', () => {
     expect(screen.getByText('Frameworks (1)')).toBeDefined();
   });
 
+  it('adds space above the divider between skill groups', () => {
+    render(
+      <SkillsSnapshot
+        skills={[
+          skill({ name: 'TypeScript', category: 'programming_language' }),
+          skill({ id: 's2', name: 'React', category: 'framework' }),
+        ]}
+        onManage={() => {}}
+      />,
+    );
+    const firstGroup = screen.getByText('Programming languages (1)').parentElement;
+    const secondGroup = screen.getByText('Frameworks (1)').parentElement;
+    expect(firstGroup?.className).not.toContain('mt-2.5');
+    expect(secondGroup?.className).toContain('mt-2.5');
+  });
+
   it('shows the empty state', () => {
     render(<SkillsSnapshot skills={[]} onManage={() => {}} />);
     expect(screen.getByText(/no skills yet/i)).toBeDefined();
