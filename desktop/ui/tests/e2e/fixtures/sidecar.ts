@@ -63,6 +63,7 @@ interface JobRecord {
   readonly location: string;
   readonly overallScore?: number;
   readonly firstDiscoveredAt: string;
+  readonly description?: string;
   decision: JobDecisionState;
 }
 
@@ -243,7 +244,7 @@ function seedJobs(): readonly JobRecord[] {
   return [
     {
       state: 'scored',
-      id: 'job_seed_scored_a',
+      id: 'job_1',
       internalId: 1,
       sourceJobId: 'li_001',
       title: 'Staff Backend Engineer',
@@ -255,7 +256,7 @@ function seedJobs(): readonly JobRecord[] {
     },
     {
       state: 'scored',
-      id: 'job_seed_scored_b',
+      id: 'job_2',
       internalId: 2,
       sourceJobId: 'li_002',
       title: 'Senior Platform Engineer',
@@ -267,7 +268,7 @@ function seedJobs(): readonly JobRecord[] {
     },
     {
       state: 'scored',
-      id: 'job_seed_scored_c',
+      id: 'job_3',
       internalId: 3,
       sourceJobId: 'li_003',
       title: 'Tech Lead, Data Infra',
@@ -279,18 +280,20 @@ function seedJobs(): readonly JobRecord[] {
     },
     {
       state: 'accepted',
-      id: 'job_seed_accepted_a',
+      id: 'job_4',
       internalId: 4,
       sourceJobId: 'li_004',
       title: 'Principal SRE',
       company: 'Hooli',
       location: 'Remote',
       firstDiscoveredAt: '2026-01-04T00:00:00.000Z',
+      description:
+        'We run a large fleet of services. Responsibilities Own the reliability roadmap. Requirements Kubernetes, Terraform and Go. • On-call rotation • Incident reviews',
       decision: { ...unseen },
     },
     {
       state: 'rejected',
-      id: 'job_seed_rejected_a',
+      id: 'job_5',
       internalId: 5,
       sourceJobId: 'li_005',
       title: 'Junior QA Engineer',
@@ -301,7 +304,7 @@ function seedJobs(): readonly JobRecord[] {
     },
     {
       state: 'unscored',
-      id: 'job_seed_unscored_a',
+      id: 'job_6',
       internalId: 6,
       sourceJobId: 'li_006',
       title: 'Engineering Manager',
@@ -312,18 +315,19 @@ function seedJobs(): readonly JobRecord[] {
     },
     {
       state: 'accepted',
-      id: 'job_seed_accepted_b',
+      id: 'job_7',
       internalId: 7,
       sourceJobId: 'li_007',
       title: 'Platform Engineer',
       company: 'Globex',
       location: 'Berlin',
       firstDiscoveredAt: '2026-01-07T00:00:00.000Z',
+      description: 'Build the internal developer platform. Requirements Go and Kubernetes.',
       decision: { ...unseen },
     },
     {
       state: 'accepted',
-      id: 'job_seed_hidden_a',
+      id: 'job_9',
       internalId: 9,
       sourceJobId: 'li_009',
       title: 'Hidden Staff Engineer',
@@ -334,7 +338,7 @@ function seedJobs(): readonly JobRecord[] {
     },
     {
       state: 'partial',
-      id: 'job_seed_partial_a',
+      id: 'job_8',
       internalId: 8,
       sourceJobId: 'li_008',
       title: 'Partial Engineer',
@@ -417,6 +421,183 @@ function toListRow(job: JobRecord): Record<string, unknown> {
       };
   }
 }
+
+/** The filter verdict a seeded job carries; a partial job was never filtered. */
+function filterOutcomeOf(job: JobRecord): 'accepted' | 'rejected' | 'error' | null {
+  if (job.state === 'rejected') return 'rejected';
+  if (job.state === 'partial') return null;
+  return 'accepted';
+}
+
+function rulesOf(job: JobRecord): readonly Record<string, unknown>[] {
+  if (job.state === 'rejected') {
+    return [
+      {
+        ruleId: 'excluded-companies',
+        field: 'company',
+        outcome: 'failed',
+        reason: `excluded_company:${job.company}`,
+        details: { matchedEntry: job.company },
+      },
+    ];
+  }
+  if (job.state === 'partial') return [];
+  return [
+    {
+      ruleId: 'excluded-companies',
+      field: 'company',
+      outcome: 'passed',
+      reason: 'company_not_excluded',
+      details: {},
+    },
+    {
+      ruleId: 'max-seniority',
+      field: 'seniority',
+      outcome: 'abstained',
+      reason: 'seniority_unknown',
+      details: {},
+    },
+  ];
+}
+
+/** One `GET /api/jobs/:id` payload, in the shape the sidecar answers. */
+function toShowPayload(job: JobRecord): Record<string, unknown> {
+  const scored = job.overallScore !== undefined;
+  return {
+    schemaVersion: 1,
+    id: job.id,
+    internalId: job.internalId,
+    sourceJobId: job.sourceJobId,
+    linkedinUrl: `https://www.linkedin.com/jobs/view/${job.sourceJobId}`,
+    title: job.title,
+    company: job.company,
+    location: job.location,
+    description: job.description ?? null,
+    extractionStatus: job.state === 'partial' ? 'partial' : 'complete',
+    successfulMethod: 'search_detail_panel',
+    discoveryHistory: [],
+    currentFilter: {
+      outcome: filterOutcomeOf(job),
+      fingerprint: `fp_${job.id}`,
+      rejectionReasons: job.state === 'rejected' ? [`excluded_company:${job.company}`] : [],
+      filteredAt: job.state === 'partial' ? null : job.firstDiscoveredAt,
+      hasHistory: job.state !== 'partial',
+      configVersionId: 1,
+      rules: rulesOf(job),
+    },
+    currentScore: {
+      overallScore: job.overallScore ?? null,
+      displayScore: job.overallScore === undefined ? null : job.overallScore.toFixed(1),
+      categoryScores: scored
+        ? [{ category: 'technicalSkills', score: 88, explanation: 'Strong TypeScript match.' }]
+        : [],
+      explanation: scored ? 'Good overall match.' : null,
+      matches: scored ? ['TypeScript'] : [],
+      gaps: [],
+      concerns: [],
+      inferredSeniority: scored ? 'senior' : null,
+      recommendationSummary: scored ? 'Worth a call.' : null,
+      timestamp: scored ? job.firstDiscoveredAt : null,
+      hasHistory: scored,
+      success: scored,
+      errorCode: null,
+      model: scored ? 'gpt-5.6-sol' : null,
+      reasoningEffort: scored ? 'medium' : null,
+      promptVersion: scored ? 'prompt-v1' : null,
+      rubricVersion: scored ? 'rubric-v1' : null,
+    },
+    decision: {
+      status: job.decision.status,
+      note: job.decision.hasNote ? 'A note' : null,
+      seenAt: job.decision.seen ? TIMESTAMP : null,
+      updatedAt: job.decision.seen ? TIMESTAMP : null,
+    },
+    timestamps: {
+      firstDiscoveredAt: job.firstDiscoveredAt,
+      lastRediscoveryAt: job.firstDiscoveredAt,
+      lastExtractionAttemptAt: job.firstDiscoveredAt,
+      createdAt: job.firstDiscoveredAt,
+      updatedAt: job.firstDiscoveredAt,
+    },
+  };
+}
+
+/** One `GET /api/jobs/:id/history` payload; a scored job has more than the current row. */
+function toHistoryPayload(job: JobRecord): Record<string, unknown> {
+  const scored = job.overallScore !== undefined;
+  const outcome = filterOutcomeOf(job);
+  if (outcome === null) return { schemaVersion: 1, filterResults: [], scoreResults: [] };
+
+  return {
+    schemaVersion: 1,
+    filterResults: [
+      {
+        id: job.internalId * 10 + 2,
+        timestamp: job.firstDiscoveredAt,
+        outcome,
+        configVersionId: 1,
+        active: true,
+        rejectionReasons: [],
+      },
+      {
+        id: job.internalId * 10 + 1,
+        timestamp: '2025-12-01T00:00:00.000Z',
+        outcome: 'rejected',
+        configVersionId: 1,
+        active: false,
+        rejectionReasons: ['excluded_company:Globex'],
+      },
+    ],
+    scoreResults: scored
+      ? [
+          {
+            id: job.internalId * 10 + 4,
+            timestamp: job.firstDiscoveredAt,
+            overallScore: job.overallScore,
+            success: true,
+            errorCode: null,
+            active: true,
+            model: 'gpt-5.6-sol',
+            reasoningEffort: 'medium',
+            usage: { promptTokens: 4120, completionTokens: 380 },
+          },
+          {
+            id: job.internalId * 10 + 3,
+            timestamp: '2025-12-01T00:00:00.000Z',
+            overallScore: 60,
+            success: true,
+            errorCode: null,
+            active: false,
+            model: 'gpt-5.6-sol',
+            reasoningEffort: 'low',
+            usage: null,
+          },
+        ]
+      : [],
+  };
+}
+
+const REEVALUATE_SCORING_PLAN = {
+  schemaVersion: 1,
+  runId: 0,
+  searchExecutionId: 0,
+  jobsDiscovered: 1,
+  jobsAccepted: 1,
+  scoresReused: 0,
+  newAiProviderRequests: 1,
+  skippedScoringCategories: [],
+  scoringConcurrency: 1,
+  perJob: [
+    {
+      jobId: 7,
+      sourceJobId: 'li_007',
+      kind: 'complete',
+      isEligible: true,
+      estimatedInputBytes: 50_000,
+      reason: null,
+    },
+  ],
+};
 
 function sortJobs(jobs: readonly JobRecord[], sort: string | undefined): JobRecord[] {
   const rows = [...jobs];
@@ -542,6 +723,13 @@ export async function buildFixtureSidecar(
   });
 
   app.get('/api/health', async () => ({ schemaVersion: 1, status: 'ok' as const }));
+
+  // Specs that mutate triage state re-seed before each test, so one failure
+  // cannot cascade into the next.
+  app.post('/api/__reset', async () => {
+    state.jobs = seedJobs();
+    return { schemaVersion: 1, reset: true as const };
+  });
 
   app.get('/api/paths', async () => ({
     schemaVersion: 1,
@@ -814,61 +1002,65 @@ export async function buildFixtureSidecar(
   });
 
   app.get<{ Params: { id: string } }>('/api/jobs/:id', async (req, reply) => {
-    const job = state.jobs.find((j) => j.id === req.params.id);
+    const job = resolveJob(state.jobs, req.params.id);
     if (job === undefined) {
-      reply.status(404);
+      // Mirrors the real sidecar: `InspectionNotFoundError` maps to 400.
+      reply.status(400);
       return {
         schemaVersion: 1,
-        error: { code: 'job_not_found', message: `No job with id ${req.params.id}` },
+        error: { code: 'jobs_show_not_found', message: `No job found for ${req.params.id}` },
       };
     }
+    return toShowPayload(job);
+  });
+
+  app.get<{ Params: { id: string } }>('/api/jobs/:id/history', async (req, reply) => {
+    const job = resolveJob(state.jobs, req.params.id);
+    if (job === undefined) {
+      reply.status(400);
+      return {
+        schemaVersion: 1,
+        error: { code: 'jobs_show_not_found', message: `No job found for ${req.params.id}` },
+      };
+    }
+    return toHistoryPayload(job);
+  });
+
+  app.post<{
+    Body: { scope?: string; jobId?: number; dryRun?: boolean; confirmScoring?: boolean };
+  }>('/api/jobs/reevaluate', async (req) => {
+    const dryRun = req.body?.dryRun === true;
+    const entry = {
+      jobId: `job_${req.body?.jobId ?? 7}`,
+      internalId: req.body?.jobId ?? 7,
+      sourceJobId: 'li_007',
+      action: dryRun ? 'would-rerun' : 'reran',
+      fingerprint: 'fp_reevaluate',
+      scoreInvalidated: false,
+    };
     return {
       schemaVersion: 1,
-      id: job.id,
-      internalId: job.internalId,
-      sourceJobId: job.sourceJobId,
-      linkedinUrl: `https://www.linkedin.com/jobs/view/${job.sourceJobId}`,
-      title: job.title,
-      company: job.company,
-      location: job.location,
-      description: null,
-      extractionStatus: 'complete',
-      successfulMethod: 'search_detail_panel',
-      discoveryHistory: [],
-      currentFilter: {
-        outcome: null,
-        fingerprint: null,
-        rejectionReasons: [],
-        filteredAt: null,
-        hasHistory: false,
-      },
-      currentScore: {
-        overallScore: job.overallScore ?? null,
-        displayScore: job.overallScore === undefined ? null : job.overallScore.toFixed(1),
-        categoryScores: [],
-        explanation: null,
-        matches: [],
-        gaps: [],
-        concerns: [],
-        inferredSeniority: null,
-        recommendationSummary: null,
-        timestamp: null,
-        hasHistory: false,
-      },
-      timestamps: {
-        firstDiscoveredAt: job.firstDiscoveredAt,
-        lastRediscoveryAt: job.firstDiscoveredAt,
-        lastExtractionAttemptAt: job.firstDiscoveredAt,
-        createdAt: job.firstDiscoveredAt,
-        updatedAt: job.firstDiscoveredAt,
+      plan: {
+        schemaVersion: 2,
+        scope: req.body?.scope ?? 'job',
+        dryRun,
+        jobId: req.body?.jobId === undefined ? null : `job_${req.body.jobId}`,
+        filtersToReevaluate: [entry],
+        jobsToScore: [entry],
+        skipped: [],
+        scoringPlan: REEVALUATE_SCORING_PLAN,
+        jobScoring: { model: 'gpt-5.6-sol', reasoningEffort: 'medium' },
+        totals: {
+          filtersRerun: 1,
+          scoresRerun: 1,
+          scoresInvalidated: 0,
+          scoresFailed: 0,
+          skipped: 0,
+          scoringDeclinedByUser: false,
+        },
       },
     };
   });
-
-  app.post('/api/jobs/reevaluate', async () => ({
-    schemaVersion: 1,
-    plan: { reevaluateCount: 0, dryRun: true, status: 'noop' },
-  }));
 
   app.get<{ Querystring: { limit?: string } }>('/api/runs', async (req) => {
     const limit = req.query.limit !== undefined ? Number(req.query.limit) : 20;

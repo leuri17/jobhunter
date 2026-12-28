@@ -253,6 +253,69 @@ retry, and a failed bulk write keeps the selection. Opening a job marks it
 seen and invalidates the list without a refetch, so the "New" badge clears
 on the next visit.
 
+Triage writes are optimistic on every cached list page and on the detail
+payload: the hook snapshots both, patches them, and puts the snapshots back if
+the write fails. A job set to `hidden` leaves the default list and the page's
+`total` drops. The `hidden` toast carries an **Undo** action — and the pages
+bind `u` while one is pending — that restores each job's own previous status.
+The bulk endpoint sets one status for every id, so a selection with mixed
+prior statuses is restored with one call per distinct status.
+
+## The job detail page
+
+`/jobs/$jobId` reads one job. It validates the **same** search schema as
+`/jobs`, which is what makes the list's row links, prev/next and "Back to
+list" land on the result set the user came from. The route is
+`jobs_.$jobId.tsx`: the trailing underscore keeps it out of `/jobs`'s nesting,
+so `/jobs` keeps its own route id, component and pending component and its URLs
+do not change.
+
+The reading order is fixed and score-independent: header → filter verdict and
+the full rule table → description → score → collapsed history, model & usage
+and raw payload. **A missing score is a normal state**: the score section does
+not exist, with no placeholder and no "score pending" warning. The payload
+distinguishes "no score" from "the last scoring attempt failed" through
+`currentScore.success` and `currentScore.errorCode`, because `overall_score` is
+non-null even on a failed row.
+
+- **Description** — the stored value is one long line (`normalizeText` already
+  stripped the HTML and collapsed the whitespace). `splitDescriptionBlocks` puts
+  the breaks back — bullets, a curated heading list, sentence grouping — and
+  only ever inserts breaks: joining the blocks reproduces the input modulo
+  whitespace. A `Plain text` toggle shows the unsplit string, which is what
+  proves nothing was invented. Text nodes only; no HTML injection.
+- **Filter verdict** — every rule `evaluateJob` ran, its outcome and why.
+  Failed rules sort first and abstained rules last; an unmapped reason renders
+  verbatim so a new rule never shows an empty cell.
+- **History and model & usage** — fed by `GET /api/jobs/:id/history`
+  (`JobsHistoryService`, one batched read for the token usage), fetched only
+  when the payload says there is more than the current row.
+- **Prev / next** — scoped to the current result set by reusing the list
+  query's key and parameters, never a second request shape. When the job is not
+  on the current page — a deep link with a mismatched `page`, or a job that has
+  since left the default view — both directions are disabled and "Back to list"
+  is the only navigation.
+- **Re-evaluate** — always behind a dry run. The plan is fetched with
+  `dryRun: true`, the dialog states what will happen **from the plan alone**
+  (the model and reasoning effort come from `plan.jobScoring`), and only the
+  dialog's confirm sends `confirmScoring: true`. A plan with no AI request says
+  so in its first line and offers `Re-run filters`.
+- **Keyboard** — `j`/`k` walk the result set, `s`/`a`/`h`/`c` decide the job,
+  `u` undoes a pending hide, `Esc` returns to the list with the row focused.
+  Every shortcut stands down while a field, a select popup or a dialog has
+  focus.
+- **Mark-seen** — fire-and-forget on mount; a failure is silent and never
+  blocks reading. The cached list is invalidated without a refetch, so the
+  "New" badge clears on the next visit while prev/next keeps the result set it
+  already has.
+- **Open on LinkedIn** — `tauri-plugin-opener`, with a capability scoped to
+  `https://www.linkedin.com/**`; a plain browser falls back to `window.open`.
+
+`GET /api/jobs/:id` gains the filter rules and configuration version, the
+score's model / reasoning effort / prompt / rubric versions and its success and
+error code, and the triage decision. `INSPECTION_SCHEMA_VERSION` stays `1` —
+every field is additive.
+
 ## Configuration
 
 Configuration is persisted in OS-specific JSON (`config.json`). The

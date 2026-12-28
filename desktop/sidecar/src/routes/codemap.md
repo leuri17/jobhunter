@@ -91,7 +91,14 @@ edit_via_http_not_supported` (interactive TUI prompts are out-of-band
   `JobsListService.list` and answers `offset` and `total` with the rows. A
   page that is not an integer ≥ 1 is handed to the service as `offset: NaN`,
   so its own validation answers 400. `jobsShowHandler`
-  calls `JobsShowService.show`. `jobsReevaluateHandler` (`POST`) wires
+  calls `JobsShowService.show`. `jobsHistoryHandler`
+  (`GET /api/jobs/:id/history`) calls `JobsHistoryService.show` and answers
+  `{ schemaVersion: 1, filterResults, scoreResults }` — newest first, the active
+  row flagged, token usage joined from the AI-request metadata. Both resolve the
+  job through the same seam and answer `400` with `jobs_show_not_found` /
+  `jobs_show_invalid_identifier`: `InspectionNotFoundError` maps to
+  `ExitCode.InvalidUsage`, which the error mapper turns into 400, not 404.
+  `jobsReevaluateHandler` (`POST`) wires
   `ReevaluationService.execute` with `FilterApplyService` + `ScoringService`,
   defaulting `confirmScoring` to `false` so HTTP clients cannot trigger a
   scoring batch without explicit opt-in. It loads the saved config per
