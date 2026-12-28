@@ -98,6 +98,15 @@ describe('SkillsSection', () => {
 });
 
 describe('LanguagesSection', () => {
+  it('shows the label for a language level, not its raw value', () => {
+    const profile = makeProfile();
+    profile.languages = [{ ...makeLanguage('English'), level: 'native' }];
+    render(<Harness profile={profile} onChange={() => {}} />);
+
+    expect(screen.getByText('Native')).toBeDefined();
+    expect(screen.queryByText('native')).toBeNull();
+  });
+
   it('adds a language entry', async () => {
     let latest: ProfessionalProfile | null = null;
     render(<Harness profile={makeProfile()} onChange={(p) => (latest = p)} />);

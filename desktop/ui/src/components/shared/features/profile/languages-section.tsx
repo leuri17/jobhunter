@@ -125,7 +125,7 @@ function LanguagesSectionBody({
                         return (
                           <ArrayEntryRow
                             title={language.name || 'New language'}
-                            meta={language.level ?? '—'}
+                            meta={language.level ? LEVEL_LABELS[language.level] : '—'}
                             hasError={entry.state.meta.isTouched && !entry.state.meta.isValid}
                             onRemove={() => field.removeValue(actualIndex)}
                             removeLabel={`Remove ${language.name || 'language'}`}
