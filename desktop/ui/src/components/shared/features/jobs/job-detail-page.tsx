@@ -11,8 +11,15 @@ import { EmptyState } from '@/components/shared/ui/list-states';
 import type { TriageStatus } from '@/lib/types';
 import { JobDetailHeader } from './job-detail-header';
 import { JobDetailNav } from './job-detail-nav';
+import { JobDescriptionSection } from './job-description-section';
+import { JobHistorySection } from './job-history-section';
+import { JobModelUsageSection } from './job-model-usage-section';
 import { JobNotesSection } from './job-notes-section';
+import { JobRawPayloadSection } from './job-raw-payload-section';
+import { JobScoreSection } from './job-score-section';
 import { JobTriageControls } from './job-triage-controls';
+import { JobVerdictSection } from './job-verdict-section';
+import { SectionDivider } from '@/components/shared/features/settings/search-config/section';
 import { jobsListQueryKey, listJobsParams } from './jobs-list-query';
 import { buildJobsSearch, type JobsSearch } from './jobs-search-schema';
 import { useJobDecision } from './use-job-decision';
@@ -81,6 +88,17 @@ export function JobDetailPage({ jobId, search, onOpenJob, onBack }: JobDetailPag
   });
 
   const payload = detail.data;
+
+  // The payload already says whether there is more than the current row, so a
+  // job with a single verdict never pays for the history request.
+  const hasHistory =
+    payload?.currentFilter.hasHistory === true || payload?.currentScore.hasHistory === true;
+
+  const history = useQuery({
+    queryKey: ['job-history', jobId],
+    queryFn: () => api.getJobHistory(jobId),
+    enabled: hasHistory,
+  });
 
   // Fire-and-forget: reading a job must never wait on this, and a failure is
   // silent. The cached list page is invalidated without a refetch, so the "New"
@@ -211,6 +229,20 @@ export function JobDetailPage({ jobId, search, onOpenJob, onBack }: JobDetailPag
         pending={pending}
         onSave={saveNote}
       />
+
+      <SectionDivider />
+      <JobVerdictSection filter={payload.currentFilter} />
+
+      <SectionDivider />
+      <JobDescriptionSection text={payload.description} />
+
+      <SectionDivider />
+      <JobScoreSection score={payload.currentScore} />
+
+      <SectionDivider />
+      <JobHistorySection history={history.data} />
+      <JobModelUsageSection score={payload.currentScore} history={history.data} />
+      <JobRawPayloadSection payload={payload} />
 
       <p data-testid="job-detail-shortcuts" className="text-xs text-muted-foreground">
         {`j/k move · s save · a applied · h hide · c clear · Esc back to list${

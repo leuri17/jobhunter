@@ -44,3 +44,42 @@ export function ScoreBadge({ value, display, className }: ScoreBadgeProps) {
 export function NotScored({ className }: { readonly className?: string }) {
   return <span className={cn('text-xs text-muted-foreground', className)}>Not scored</span>;
 }
+
+interface ScoreMeterProps {
+  readonly label: string;
+  readonly score: number;
+  readonly explanation: string;
+}
+
+/**
+ * One per-category score row: label · score · a thin bar · explanation.
+ *
+ * The bar is decoration for the same number the label carries, so it is
+ * `aria-hidden` and the text does the talking.
+ */
+export function ScoreMeter({ label, score, explanation }: ScoreMeterProps) {
+  const width = Math.min(100, Math.max(0, score));
+
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex items-baseline justify-between gap-4">
+        <span className="text-sm font-medium">{label}</span>
+        <span className="text-sm tabular-nums text-muted-foreground">{score}</span>
+      </div>
+      <div
+        data-slot="score-meter-bar"
+        aria-hidden="true"
+        className="h-1 w-full overflow-hidden rounded-full bg-primary/15"
+      >
+        <div
+          data-slot="score-meter-fill"
+          className="h-full rounded-full bg-primary"
+          style={{ width: `${width}%` }}
+        />
+      </div>
+      {explanation !== '' && (
+        <p className="text-sm break-words text-muted-foreground">{explanation}</p>
+      )}
+    </div>
+  );
+}

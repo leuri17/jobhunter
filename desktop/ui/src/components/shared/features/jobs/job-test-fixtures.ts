@@ -3,7 +3,14 @@
  * production module imports this file.
  */
 import type { JobListRow } from '@jobhunter/core/inspection';
-import type { GetJobResponse, ListJobsResponse, TriageStatus } from '@/lib/types';
+import type {
+  GetJobHistoryResponse,
+  GetJobResponse,
+  JobHistoryFilterResult,
+  JobHistoryScoreResult,
+  ListJobsResponse,
+  TriageStatus,
+} from '@/lib/types';
 
 export const FIXTURE_TS = '2026-12-20T09:00:00.000Z';
 
@@ -109,4 +116,42 @@ export function jobRow(rows: readonly JobListRow[], internalId: number): JobShap
   return rows.find(
     (row): row is JobShapedRow => row.state !== 'failed' && row.internalId === internalId,
   );
+}
+
+export function filterHistoryRow(
+  overrides: Partial<JobHistoryFilterResult> = {},
+): JobHistoryFilterResult {
+  return {
+    id: 12,
+    timestamp: FIXTURE_TS,
+    outcome: 'rejected',
+    configVersionId: 4,
+    active: false,
+    rejectionReasons: [],
+    ...overrides,
+  };
+}
+
+export function scoreHistoryRow(
+  overrides: Partial<JobHistoryScoreResult> = {},
+): JobHistoryScoreResult {
+  return {
+    id: 31,
+    timestamp: FIXTURE_TS,
+    overallScore: 82,
+    success: true,
+    errorCode: null,
+    active: true,
+    model: 'gpt-5.6-sol',
+    reasoningEffort: 'medium',
+    usage: { promptTokens: 4120, completionTokens: 380 },
+    ...overrides,
+  };
+}
+
+export function historyPayload(
+  filterResults: readonly JobHistoryFilterResult[] = [],
+  scoreResults: readonly JobHistoryScoreResult[] = [],
+): GetJobHistoryResponse {
+  return { schemaVersion: 1, filterResults, scoreResults };
 }

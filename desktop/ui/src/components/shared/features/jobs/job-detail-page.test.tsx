@@ -6,6 +6,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ApiError } from '@/lib/api';
 import { api } from '@/lib/api';
 import { jobPayload, listPage, acceptedRow } from './job-test-fixtures';
+import { filterHistoryRow, historyPayload, scoreHistoryRow } from './job-test-fixtures';
 import { jobsListQueryKey } from './jobs-list-query';
 import { withSearchDefaults } from './jobs-search-schema';
 import { JobDetailPage } from './job-detail-page';
@@ -342,6 +343,153 @@ describe('JobDetailPage', () => {
       await waitFor(() =>
         expect(screen.getByTestId('job-detail-shortcuts').textContent).toContain('u undo'),
       );
+    });
+  });
+
+  describe('reading order', () => {
+    function assertOrder(elements: readonly Element[]): void {
+      for (let index = 1; index < elements.length; index += 1) {
+        const previous = elements[index - 1];
+        const next = elements[index];
+        expect(previous).toBeDefined();
+        expect(next).toBeDefined();
+        if (previous === undefined || next === undefined) return;
+        expect(
+          previous.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+      }
+    }
+
+    it('renders verdict, description, history, model & usage and raw payload in that order', async () => {
+      vi.mocked(api.getJob).mockResolvedValue(
+        payload({
+          currentFilter: { ...payload().currentFilter, hasHistory: true },
+          currentScore: {
+            ...payload().currentScore,
+            overallScore: 82,
+            displayScore: '82.0',
+            success: true,
+            hasHistory: true,
+          },
+        }),
+      );
+      vi.mocked(api.getJobHistory).mockResolvedValue(
+        historyPayload(
+          [filterHistoryRow({ id: 2, active: true }), filterHistoryRow({ id: 1 })],
+          [scoreHistoryRow({ id: 2, active: true }), scoreHistoryRow({ id: 1 })],
+        ),
+      );
+      renderPage();
+      await screen.findByRole('heading', { name: 'Senior Frontend Engineer' });
+      await screen.findByRole('button', { name: 'History' });
+
+      assertOrder([
+        screen.getByRole('heading', { name: 'Filter verdict' }),
+        screen.getByRole('heading', { name: 'Description' }),
+        screen.getByRole('button', { name: 'History' }),
+        screen.getByRole('button', { name: 'Model & usage' }),
+        screen.getByRole('button', { name: 'Raw payload' }),
+      ]);
+    });
+
+    it('puts the score section between the description and the history', async () => {
+      vi.mocked(api.getJob).mockResolvedValue(
+        payload({
+          currentScore: {
+            ...payload().currentScore,
+            overallScore: 82,
+            displayScore: '82.0',
+            success: true,
+            hasHistory: true,
+          },
+        }),
+      );
+      vi.mocked(api.getJobHistory).mockResolvedValue(
+        historyPayload([], [scoreHistoryRow({ id: 2, active: true }), scoreHistoryRow({ id: 1 })]),
+      );
+      renderPage();
+      await screen.findByRole('heading', { name: 'Score' });
+      await screen.findByRole('button', { name: 'History' });
+
+      assertOrder([
+        screen.getByRole('heading', { name: 'Description' }),
+        screen.getByRole('heading', { name: 'Score' }),
+        screen.getByRole('button', { name: 'History' }),
+      ]);
+    });
+
+    it('renders no score section when the job has no score', async () => {
+      renderPage();
+      await screen.findByRole('heading', { name: 'Senior Frontend Engineer' });
+
+      expect(screen.queryByRole('heading', { name: 'Score' })).toBeNull();
+    });
+
+    it('renders no score section when the active score attempt failed', async () => {
+      vi.mocked(api.getJob).mockResolvedValue(
+        payload({
+          currentScore: {
+            ...payload().currentScore,
+            overallScore: 82,
+            displayScore: '82.0',
+            success: false,
+            errorCode: 'scoring_provider_error',
+          },
+        }),
+      );
+      renderPage();
+      await screen.findByRole('heading', { name: 'Senior Frontend Engineer' });
+
+      expect(screen.queryByRole('heading', { name: 'Score' })).toBeNull();
+      expect(
+        screen.getByText('Last scoring attempt failed (scoring_provider_error)'),
+      ).toBeDefined();
+    });
+  });
+
+  describe('history', () => {
+    it('does not ask for the history when neither the filter nor the score has any', async () => {
+      renderPage();
+      await screen.findByRole('heading', { name: 'Senior Frontend Engineer' });
+
+      expect(api.getJobHistory).not.toHaveBeenCalled();
+    });
+
+    it('asks for the history when the filter has some', async () => {
+      vi.mocked(api.getJob).mockResolvedValue(
+        payload({
+          currentFilter: { ...payload().currentFilter, hasHistory: true },
+        }),
+      );
+      renderPage();
+      await screen.findByRole('heading', { name: 'Senior Frontend Engineer' });
+
+      await waitFor(() => expect(api.getJobHistory).toHaveBeenCalledWith('job_7'));
+    });
+
+    it('asks for the history when the score has some', async () => {
+      vi.mocked(api.getJob).mockResolvedValue(
+        payload({
+          currentScore: { ...payload().currentScore, hasHistory: true },
+        }),
+      );
+      renderPage();
+      await screen.findByRole('heading', { name: 'Senior Frontend Engineer' });
+
+      await waitFor(() => expect(api.getJobHistory).toHaveBeenCalledWith('job_7'));
+    });
+
+    it('still renders the page when the history request fails', async () => {
+      vi.mocked(api.getJob).mockResolvedValue(
+        payload({ currentFilter: { ...payload().currentFilter, hasHistory: true } }),
+      );
+      vi.mocked(api.getJobHistory).mockRejectedValue(new ApiError(500, 'internal_error', 'boom'));
+      renderPage();
+
+      expect(
+        await screen.findByRole('heading', { name: 'Senior Frontend Engineer' }),
+      ).toBeDefined();
+      expect(screen.queryByTestId('api-error-dialog')).toBeNull();
     });
   });
 
