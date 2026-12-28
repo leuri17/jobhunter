@@ -724,13 +724,6 @@ export async function buildFixtureSidecar(
 
   app.get('/api/health', async () => ({ schemaVersion: 1, status: 'ok' as const }));
 
-  // Specs that mutate triage state re-seed before each test, so one failure
-  // cannot cascade into the next.
-  app.post('/api/__reset', async () => {
-    state.jobs = seedJobs();
-    return { schemaVersion: 1, reset: true as const };
-  });
-
   app.get('/api/paths', async () => ({
     schemaVersion: 1,
     paths: {

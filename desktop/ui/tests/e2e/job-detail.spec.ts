@@ -3,11 +3,9 @@ import { test, expect } from '@playwright/test';
 const PLATFORM = 'Platform Engineer';
 const PRINCIPAL = 'Principal SRE';
 
-// The fixture sidecar is one shared process; re-seed before each test so a
-// triage write in one test cannot leak into the next.
-test.beforeEach(async ({ request }) => {
-  await request.post('/api/__reset');
-});
+// The fixture sidecar is one shared process across workers, so this spec never
+// resets it: a reset from here could land in the middle of another spec's
+// assertion. Every test that writes a decision clears it again instead.
 
 test('opens a job from the list and renders the reading order', async ({ page }) => {
   await page.goto('/jobs');
@@ -89,6 +87,16 @@ test('undo after hiding restores the previous status and brings the row back', a
   await restored;
 
   await expect(page.getByRole('button', { name: 'Saved' })).toHaveAttribute('aria-pressed', 'true');
+
+  // Leave the shared fixture as we found it: no decision on this job. Done here
+  // rather than on the list, where the shortcut needs the row to hold focus.
+  const cleared = page.waitForRequest((request) => {
+    if (request.method() !== 'PUT' || !request.url().includes('/decision')) return false;
+    const body = JSON.parse(request.postData() ?? '{}') as { status?: string | null };
+    return body.status === null;
+  });
+  await page.keyboard.press('c');
+  await cleared;
 
   // Back on the list, the job is no longer hidden and the row is there.
   await page.keyboard.press('Escape');
