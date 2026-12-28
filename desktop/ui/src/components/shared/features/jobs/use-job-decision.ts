@@ -37,17 +37,20 @@ interface OptimisticContext {
   readonly jobSnapshots: readonly (readonly [readonly unknown[], GetJobResponse | undefined])[];
 }
 
+/**
+ * One pending Undo, keyed by the id of the toast that offers it. Each `hidden`
+ * write owns its own record, so two hides in a row each restore their own job,
+ * and one toast expiring cannot cancel the other.
+ */
 type PendingUndo =
   | {
       readonly kind: 'single';
       readonly jobId: string;
       readonly previous: TriageStatus | null;
-      readonly toastId: string;
     }
   | {
       readonly kind: 'bulk';
       readonly previous: ReadonlyMap<number, TriageStatus | null>;
-      readonly toastId: string;
     };
 
 /** How long a `hidden` toast stays up — an Undo needs longer than a confirmation. */
@@ -119,14 +122,21 @@ export function useJobDecision(): UseJobDecision {
   const [error, setError] = useState<ApiError | null>(null);
   const [canUndo, setCanUndo] = useState(false);
 
-  const pendingUndoRef = useRef<PendingUndo | null>(null);
+  const pendingUndosRef = useRef<Map<string, PendingUndo>>(new Map());
   const priorRef = useRef<ReadonlyMap<number, TriageStatus | null>>(new Map());
-  const undoRef = useRef<() => Promise<boolean>>(async () => false);
+  const undoRef = useRef<(toastId?: string) => Promise<boolean>>(async () => false);
 
-  const clearPendingUndo = useCallback(() => {
-    pendingUndoRef.current = null;
-    setCanUndo(false);
+  const syncCanUndo = useCallback(() => {
+    setCanUndo(pendingUndosRef.current.size > 0);
   }, []);
+
+  const dropPendingUndo = useCallback(
+    (toastId: string) => {
+      pendingUndosRef.current.delete(toastId);
+      syncCanUndo();
+    },
+    [syncCanUndo],
+  );
 
   const mutation = useMutation({
     mutationFn: async (action: DecisionAction) => {
@@ -194,6 +204,16 @@ export function useJobDecision(): UseJobDecision {
       if (action.kind === 'note' || action.restore === true) {
         toast.add({ type: 'success', title });
       } else if (action.status === 'hidden') {
+        const record: PendingUndo =
+          action.kind === 'status'
+            ? {
+                kind: 'single',
+                jobId: action.jobId,
+                previous: priorRef.current.get(internalIdOf(action.jobId) ?? -1) ?? null,
+              }
+            : { kind: 'bulk', previous: priorRef.current };
+        // The toast id only exists once `add` returns; both callbacks read it at
+        // call time, which is always after the assignment below.
         const toastId = toast.add({
           type: 'success',
           title,
@@ -201,21 +221,15 @@ export function useJobDecision(): UseJobDecision {
           actionProps: {
             children: 'Undo',
             onClick: () => {
-              void undoRef.current();
+              void undoRef.current(toastId);
             },
           },
-          onRemove: clearPendingUndo,
+          onRemove: () => {
+            dropPendingUndo(toastId);
+          },
         });
-        pendingUndoRef.current =
-          action.kind === 'status'
-            ? {
-                kind: 'single',
-                jobId: action.jobId,
-                previous: priorRef.current.get(internalIdOf(action.jobId) ?? -1) ?? null,
-                toastId,
-              }
-            : { kind: 'bulk', previous: priorRef.current, toastId };
-        setCanUndo(true);
+        pendingUndosRef.current.set(toastId, record);
+        syncCanUndo();
       } else {
         toast.add({ type: 'success', title });
       }
@@ -238,46 +252,71 @@ export function useJobDecision(): UseJobDecision {
 
   const { mutateAsync } = mutation;
 
+  const inFlightRef = useRef(0);
+  const [writing, setWriting] = useState(false);
+
   const run = useCallback(
     async (action: DecisionAction): Promise<boolean> => {
+      // Marking a job seen must never disable the controls the reader is about
+      // to use, so it does not count as a pending write.
+      const tracked = action.kind !== 'seen';
+      if (tracked) {
+        inFlightRef.current += 1;
+        setWriting(true);
+      }
       try {
         await mutateAsync(action);
         return true;
       } catch {
         // The failure is exposed through `error`; callers must not see a rejection.
         return false;
+      } finally {
+        if (tracked) {
+          inFlightRef.current -= 1;
+          if (inFlightRef.current === 0) setWriting(false);
+        }
       }
     },
     [mutateAsync],
   );
 
-  const undo = useCallback(async (): Promise<boolean> => {
-    const pending = pendingUndoRef.current;
-    if (pending === null) return false;
-    // Clear before awaiting so a second Undo cannot double-restore.
-    pendingUndoRef.current = null;
-    setCanUndo(false);
-    toast.close(pending.toastId);
+  const undoPending = useCallback(
+    async (targetToastId?: string): Promise<boolean> => {
+      const pendingUndos = pendingUndosRef.current;
+      if (pendingUndos.size === 0) return false;
+      // With no id, undo the most recent hide — that is what `u` means.
+      const toastId = targetToastId ?? [...pendingUndos.keys()].at(-1);
+      if (toastId === undefined) return false;
+      const pending = pendingUndos.get(toastId);
+      if (pending === undefined) return false;
+      // Drop it before awaiting so a second Undo cannot double-restore.
+      pendingUndos.delete(toastId);
+      syncCanUndo();
+      toast.close(toastId);
 
-    if (pending.kind === 'single') {
-      return run({
-        kind: 'status',
-        jobId: pending.jobId,
-        status: pending.previous,
-        restore: true,
-      });
-    }
-    const results = await Promise.all(
-      groupByPriorStatus(pending.previous).map((group) =>
-        run({ kind: 'bulk', jobIds: group.internalIds, status: group.status, restore: true }),
-      ),
-    );
-    return results.every(Boolean);
-  }, [run]);
+      if (pending.kind === 'single') {
+        return run({
+          kind: 'status',
+          jobId: pending.jobId,
+          status: pending.previous,
+          restore: true,
+        });
+      }
+      const results = await Promise.all(
+        groupByPriorStatus(pending.previous).map((group) =>
+          run({ kind: 'bulk', jobIds: group.internalIds, status: group.status, restore: true }),
+        ),
+      );
+      return results.every(Boolean);
+    },
+    [run, syncCanUndo],
+  );
+
+  const undo = useCallback(() => undoPending(), [undoPending]);
 
   useEffect(() => {
-    undoRef.current = undo;
-  }, [undo]);
+    undoRef.current = undoPending;
+  }, [undoPending]);
 
   const setStatus = useCallback(
     (jobId: string, status: TriageStatus | null) => run({ kind: 'status', jobId, status }),
@@ -300,7 +339,7 @@ export function useJobDecision(): UseJobDecision {
     setNote,
     markSeen,
     bulkSetStatus,
-    pending: mutation.isPending,
+    pending: writing,
     error,
     clearError,
     undo,

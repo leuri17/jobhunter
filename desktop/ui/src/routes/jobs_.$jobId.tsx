@@ -5,7 +5,6 @@ import {
   buildJobsSearch,
   withSearchDefaults,
 } from '@/components/shared/features/jobs/jobs-search-schema';
-import { jobsListSession } from '@/components/shared/features/jobs/jobs-list-session';
 import {
   JobDetailPage,
   JobDetailSkeleton,
@@ -31,9 +30,9 @@ function JobDetailRoute() {
   const search = withSearchDefaults(Route.useSearch());
   const navigate = useNavigate();
 
+  // The page owns the focus-return target, so these only navigate.
   const openJob = useCallback(
     (nextJobId: string) => {
-      jobsListSession.returnFocusJobId = nextJobId;
       void navigate({
         to: '/jobs/$jobId',
         params: { jobId: nextJobId },
@@ -44,10 +43,8 @@ function JobDetailRoute() {
   );
 
   const back = useCallback(() => {
-    // Returning to the list focuses the row this page is showing (§6.6).
-    jobsListSession.returnFocusJobId = jobId;
     void navigate({ to: '/jobs', search: buildJobsSearch(search) });
-  }, [jobId, navigate, search]);
+  }, [navigate, search]);
 
   return <JobDetailPage jobId={jobId} search={search} onOpenJob={openJob} onBack={back} />;
 }

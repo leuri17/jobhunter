@@ -5,6 +5,7 @@
 // payloads without depending on each core barrel directly.
 
 import type { AiProviderId, OperationalConfig } from '@jobhunter/core/config';
+import type { ReevaluationPlan } from '@jobhunter/core/reevaluation';
 import type {
   ProfileApprovalSummary,
   ProfileExtractionStatus,
@@ -241,8 +242,6 @@ export interface EditProfileResponse {
   readonly status: 'draft';
   readonly derived: boolean;
 }
-
-import type { ReevaluationPlan } from '@jobhunter/core/reevaluation';
 
 export interface ReevaluateJobsResponse {
   readonly schemaVersion: 1;

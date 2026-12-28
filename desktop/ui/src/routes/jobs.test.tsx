@@ -41,7 +41,15 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   };
 });
 
-vi.mock('@/components/ui/toast', () => ({ toast: { add: vi.fn(), close: vi.fn() } }));
+const { toastSeq } = vi.hoisted(() => ({ toastSeq: { n: 0 } }));
+
+vi.mock('@/components/ui/toast', () => ({
+  toast: {
+    // The real manager returns the toast's id, which the pending-undo map keys on.
+    add: vi.fn(() => `toast-${++toastSeq.n}`),
+    close: vi.fn(),
+  },
+}));
 
 vi.mock('@/lib/api', () => ({
   ApiError: class extends Error {
@@ -342,6 +350,19 @@ describe('JobsPage', () => {
         ),
       );
       expect(jobsListSession.returnFocusJobId).toBeNull();
+    });
+
+    it('decides the row the user came back from, not just focuses it', async () => {
+      jobsListSession.returnFocusJobId = 'job_1';
+      renderPage();
+      const link = await screen.findByRole('link', { name: 'Senior Frontend Engineer' });
+      await waitFor(() => expect(document.activeElement).toBe(link));
+
+      fireEvent.keyDown(document.body, { key: 'c' });
+
+      await waitFor(() =>
+        expect(api.setJobDecision).toHaveBeenCalledWith('job_1', { status: null }),
+      );
     });
 
     it('focuses the h1 when the job it came back from is not on the page', async () => {

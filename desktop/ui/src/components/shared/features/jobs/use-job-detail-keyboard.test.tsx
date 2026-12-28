@@ -32,14 +32,23 @@ describe('useJobDetailKeyboard', () => {
     expect(onPrevious).toHaveBeenCalledTimes(1);
   });
 
-  it('moves between jobs with the arrow keys', () => {
+  it('leaves the arrow keys to the browser so the long page can scroll', () => {
     const { onNext, onPrevious } = setup();
 
-    press('ArrowDown');
-    press('ArrowUp');
+    const down = new KeyboardEvent('keydown', {
+      key: 'ArrowDown',
+      cancelable: true,
+      bubbles: true,
+    });
+    document.body.dispatchEvent(down);
+    const up = new KeyboardEvent('keydown', { key: 'ArrowUp', cancelable: true, bubbles: true });
+    document.body.dispatchEvent(up);
 
-    expect(onNext).toHaveBeenCalledTimes(1);
-    expect(onPrevious).toHaveBeenCalledTimes(1);
+    expect(onNext).not.toHaveBeenCalled();
+    expect(onPrevious).not.toHaveBeenCalled();
+    // Cancelling the default would stop the page scrolling under the reader.
+    expect(down.defaultPrevented).toBe(false);
+    expect(up.defaultPrevented).toBe(false);
   });
 
   it('decides the job with s, a, h and c', () => {

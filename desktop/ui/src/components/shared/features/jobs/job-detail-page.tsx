@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
 import { api } from '@/lib/api';
@@ -17,11 +17,12 @@ import { JobModelUsageSection } from './job-model-usage-section';
 import { JobNotesSection } from './job-notes-section';
 import { JobRawPayloadSection } from './job-raw-payload-section';
 import { JobReevaluateDialog } from './job-reevaluate-dialog';
-import { JobScoreSection } from './job-score-section';
+import { JobScoreSection, hasCurrentScore } from './job-score-section';
 import { JobTriageControls } from './job-triage-controls';
 import { JobVerdictSection } from './job-verdict-section';
 import { SectionDivider } from '@/components/shared/features/settings/search-config/section';
 import { jobsListQueryKey, listJobsParams } from './jobs-list-query';
+import { jobsListSession } from './jobs-list-session';
 import { buildJobsSearch, type JobsSearch } from './jobs-search-schema';
 import { useJobDecision } from './use-job-decision';
 import { useJobDetailKeyboard } from './use-job-detail-keyboard';
@@ -32,6 +33,18 @@ export interface JobDetailPageProps {
   readonly search: JobsSearch;
   readonly onOpenJob: (jobId: string) => void;
   readonly onBack: () => void;
+}
+
+/**
+ * The result set the page walked in on. Frozen so an optimistic hide — and the
+ * refetch that follows it — cannot remove the job this page is showing from
+ * its own prev/next.
+ */
+interface NavSnapshot {
+  readonly searchKey: string;
+  readonly rowIds: readonly string[];
+  readonly offset: number;
+  readonly total: number;
 }
 
 /** The two codes `JobsShowService` throws for a job that is not in the library. */
@@ -71,7 +84,7 @@ export function JobDetailPage({ jobId, search, onOpenJob, onBack }: JobDetailPag
   const queryClient = useQueryClient();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const markedSeenRef = useRef<string | null>(null);
-  const lastWriteRef = useRef<(() => Promise<boolean>) | null>(null);
+  const lastWriteRef = useRef<(() => void) | null>(null);
   const [announcement, setAnnouncement] = useState('');
 
   const { setStatus, setNote, markSeen, pending, error, clearError, undo, canUndo } =
@@ -90,8 +103,9 @@ export function JobDetailPage({ jobId, search, onOpenJob, onBack }: JobDetailPag
 
   const payload = detail.data;
 
-  // The payload already says whether there is more than the current row, so a
-  // job with a single verdict never pays for the history request.
+  // `hasHistory` means "has any row", not "has more than the current one", so
+  // this asks whenever the job has ever been filtered or scored — which is also
+  // what Model & usage needs for the active row's token usage.
   const hasHistory =
     payload?.currentFilter.hasHistory === true || payload?.currentScore.hasHistory === true;
 
@@ -114,21 +128,41 @@ export function JobDetailPage({ jobId, search, onOpenJob, onBack }: JobDetailPag
     });
   }, [jobId, markSeen, queryClient]);
 
-  const rowIds = useMemo(
-    () => (list.data?.jobs ?? []).flatMap((row) => (row.state === 'failed' ? [] : [row.id])),
-    [list.data],
-  );
+  // Prev/next walks the result set the page came from, not the live cache: an
+  // optimistic hide (and the settle refetch after it) drops the job this page
+  // is showing, and the "read, decide, next" loop has to keep working. The
+  // snapshot is taken once per search, so a different filter re-reads it.
+  const searchKey = JSON.stringify(search);
+  const [nav, setNav] = useState<NavSnapshot | null>(null);
+
+  useEffect(() => {
+    if (!list.isSuccess || list.data === undefined) return;
+    setNav((current) => {
+      if (current?.searchKey === searchKey) return current;
+      return {
+        searchKey,
+        rowIds: list.data.jobs.flatMap((row) => (row.state === 'failed' ? [] : [row.id])),
+        offset: list.data.offset,
+        total: list.data.total,
+      };
+    });
+  }, [list.isSuccess, list.data, searchKey]);
+
+  const rowIds = nav?.rowIds ?? [];
 
   const applyStatus = useCallback(
     (status: TriageStatus | null) => {
       if (payload === undefined) return;
-      const write = () => setStatus(payload.id, status);
-      lastWriteRef.current = write;
-      void write().then((ok) => {
-        if (!ok) return;
-        const label = status === null ? 'Decision cleared' : `Marked as ${status}`;
-        setAnnouncement(status === 'hidden' ? `${label}. Undo available — press u.` : label);
-      });
+      const attempt = (): void => {
+        void setStatus(payload.id, status).then((ok) => {
+          if (!ok) return;
+          const label = status === null ? 'Decision cleared' : `Marked as ${status}`;
+          setAnnouncement(status === 'hidden' ? `${label}. Undo available — press u.` : label);
+        });
+      };
+      // A retry from the error dialog has to announce like the first attempt did.
+      lastWriteRef.current = attempt;
+      attempt();
     },
     [payload, setStatus],
   );
@@ -136,30 +170,58 @@ export function JobDetailPage({ jobId, search, onOpenJob, onBack }: JobDetailPag
   const saveNote = useCallback(
     (note: string | null) => {
       if (payload === undefined) return;
-      const write = () => setNote(payload.id, note);
-      lastWriteRef.current = write;
-      void write().then((ok) => {
-        if (ok) setAnnouncement('Note saved');
-      });
+      const attempt = (): void => {
+        void setNote(payload.id, note).then((ok) => {
+          if (ok) setAnnouncement('Note saved');
+        });
+      };
+      lastWriteRef.current = attempt;
+      attempt();
     },
     [payload, setNote],
   );
 
   const retryLastWrite = useCallback(() => {
-    void lastWriteRef.current?.();
+    lastWriteRef.current?.();
   }, []);
+
+  // The list focuses the row the user came back from (§6.6). The page owns the
+  // flag so it can also clear it: leaving by any other route — the verdict
+  // section's link to /filters, say — must not make the next unrelated visit to
+  // /jobs focus a row the user did not just leave.
+  const leavingRef = useRef(false);
+
+  const openJobFromPage = useCallback(
+    (nextJobId: string) => {
+      leavingRef.current = true;
+      jobsListSession.returnFocusJobId = nextJobId;
+      onOpenJob(nextJobId);
+    },
+    [onOpenJob],
+  );
+
+  const backToList = useCallback(() => {
+    leavingRef.current = true;
+    jobsListSession.returnFocusJobId = payload?.id ?? jobId;
+    onBack();
+  }, [jobId, onBack, payload?.id]);
+
+  useEffect(
+    () => () => {
+      if (!leavingRef.current) jobsListSession.returnFocusJobId = null;
+    },
+    [],
+  );
 
   const openNeighbour = useCallback(
     (direction: 'previous' | 'next') => {
       const index = rowIds.indexOf(payload?.id ?? jobId);
       const target = direction === 'previous' ? rowIds[index - 1] : rowIds[index + 1];
-      if (index !== -1 && target !== undefined) onOpenJob(target);
+      if (index !== -1 && target !== undefined) openJobFromPage(target);
     },
-    [jobId, onOpenJob, payload?.id, rowIds],
+    [jobId, openJobFromPage, payload?.id, rowIds],
   );
 
-  // Stable identities, so the keyboard hook's window listener subscribes once
-  // instead of on every render.
   const goPrevious = useCallback(() => openNeighbour('previous'), [openNeighbour]);
   const goNext = useCallback(() => openNeighbour('next'), [openNeighbour]);
   const undoPending = useCallback(() => {
@@ -170,7 +232,7 @@ export function JobDetailPage({ jobId, search, onOpenJob, onBack }: JobDetailPag
     onPrevious: goPrevious,
     onNext: goNext,
     onSetStatus: applyStatus,
-    onBack,
+    onBack: backToList,
     ...(canUndo ? { onUndo: undoPending } : {}),
   });
 
@@ -238,10 +300,10 @@ export function JobDetailPage({ jobId, search, onOpenJob, onBack }: JobDetailPag
         <JobDetailNav
           currentId={payload.id}
           rowIds={rowIds}
-          offset={list.data?.offset ?? 0}
-          total={list.data?.total ?? 0}
+          offset={nav?.offset ?? 0}
+          total={nav?.total ?? 0}
           onOpenJob={onOpenJob}
-          onBack={onBack}
+          onBack={backToList}
         />
       </div>
 
@@ -251,7 +313,7 @@ export function JobDetailPage({ jobId, search, onOpenJob, onBack }: JobDetailPag
       <SectionDivider className="px-0" />
       <JobDescriptionSection text={payload.description} linkedinUrl={payload.linkedinUrl} />
 
-      <SectionDivider className="px-0" />
+      {hasCurrentScore(payload.currentScore) && <SectionDivider className="px-0" />}
       <JobScoreSection score={payload.currentScore} />
 
       <SectionDivider className="px-0" />

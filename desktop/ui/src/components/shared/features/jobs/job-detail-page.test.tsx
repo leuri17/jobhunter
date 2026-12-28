@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { jobPayload, listPage, acceptedRow } from './job-test-fixtures';
 import { filterHistoryRow, historyPayload, scoreHistoryRow } from './job-test-fixtures';
 import { jobsListQueryKey } from './jobs-list-query';
+import { jobsListSession } from './jobs-list-session';
 import { withSearchDefaults } from './jobs-search-schema';
 import { JobDetailPage } from './job-detail-page';
 import type { GetJobResponse, ListJobsResponse } from '@/lib/types';
@@ -28,7 +29,15 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   };
 });
 
-vi.mock('@/components/ui/toast', () => ({ toast: { add: vi.fn(), close: vi.fn() } }));
+const { toastSeq } = vi.hoisted(() => ({ toastSeq: { n: 0 } }));
+
+vi.mock('@/components/ui/toast', () => ({
+  toast: {
+    // The real manager returns the toast's id, which the pending-undo map keys on.
+    add: vi.fn(() => `toast-${++toastSeq.n}`),
+    close: vi.fn(),
+  },
+}));
 vi.mock('@/lib/open-external', () => ({ openExternal: vi.fn() }));
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
@@ -81,7 +90,7 @@ function renderPage(
   }
   const onOpenJob = vi.fn();
   const onBack = vi.fn();
-  render(
+  const { unmount } = render(
     <QueryClientProvider client={queryClient}>
       <JobDetailPage
         jobId={options.jobId ?? 'job_7'}
@@ -91,10 +100,11 @@ function renderPage(
       />
     </QueryClientProvider>,
   );
-  return { queryClient, onOpenJob, onBack };
+  return { queryClient, onOpenJob, onBack, unmount };
 }
 
 beforeEach(() => {
+  jobsListSession.returnFocusJobId = null;
   vi.mocked(api.getJob).mockResolvedValue(payload());
   vi.mocked(api.getJobHistory).mockResolvedValue({
     schemaVersion: 1,
@@ -128,6 +138,15 @@ describe('JobDetailPage', () => {
       expect(screen.queryByText("Couldn't load this job")).toBeNull();
       expect(screen.queryAllByTestId('list-skeleton-row')).toHaveLength(0);
       await waitFor(() => expect(api.markJobSeen).toHaveBeenCalledTimes(1));
+    });
+
+    it('does not disable the triage controls while marking the job seen', async () => {
+      vi.mocked(api.markJobSeen).mockReturnValue(new Promise(() => undefined));
+      renderPage();
+      await screen.findByRole('heading', { name: 'Senior Frontend Engineer' });
+
+      expect(screen.getByRole('button', { name: 'Saved' })).toHaveProperty('disabled', false);
+      expect(screen.getByRole('button', { name: 'Save note' })).toHaveProperty('disabled', true);
     });
 
     it('invalidates the cached list so the New badge clears on the way back', async () => {
@@ -326,6 +345,25 @@ describe('JobDetailPage', () => {
 
       await waitFor(() => expect(api.setJobDecision).toHaveBeenCalledTimes(2));
     });
+
+    it('announces a retry that lands', async () => {
+      vi.mocked(api.setJobDecision).mockRejectedValueOnce(
+        new ApiError(500, 'internal_error', 'boom'),
+      );
+      renderPage();
+      await screen.findByRole('heading', { name: 'Senior Frontend Engineer' });
+
+      fireEvent.keyDown(document.body, { key: 's' });
+      expect(await screen.findByTestId('api-error-dialog')).toBeDefined();
+
+      fireEvent.click(screen.getByTestId('api-error-dialog-action'));
+
+      await waitFor(() =>
+        expect(screen.getByTestId('job-detail-live-region').textContent).toContain(
+          'Marked as saved',
+        ),
+      );
+    });
   });
 
   describe('shortcut hint', () => {
@@ -465,6 +503,62 @@ describe('JobDetailPage', () => {
       expect(screen.queryByRole('heading', { name: 'Score' })).toBeNull();
     });
 
+    it('renders no divider for a score section that does not exist', async () => {
+      renderPage();
+      await screen.findByRole('heading', { name: 'Senior Frontend Engineer' });
+
+      // verdict, description, notes, history — the score section is absent, so
+      // its rule must not leave a gap behind.
+      expect(document.querySelectorAll('[data-slot="section-divider"]')).toHaveLength(4);
+    });
+
+    it('renders a divider for the score section when there is one', async () => {
+      vi.mocked(api.getJob).mockResolvedValue(
+        payload({
+          currentScore: {
+            ...payload().currentScore,
+            overallScore: 82,
+            displayScore: '82.0',
+            success: true,
+          },
+        }),
+      );
+      renderPage();
+      await screen.findByRole('heading', { name: 'Score' });
+
+      expect(document.querySelectorAll('[data-slot="section-divider"]')).toHaveLength(5);
+    });
+
+    it('keeps prev and next working after the job it is showing is hidden', async () => {
+      // The server drops a hidden job from the default view, so the settle
+      // refetch no longer contains the job this page is showing.
+      let hidden = false;
+      vi.mocked(api.listJobs).mockImplementation(async () =>
+        hidden
+          ? listPage([acceptedRow(1, null, true), acceptedRow(4, null, true)], { total: 2 })
+          : listPage(
+              [acceptedRow(1, null, true), acceptedRow(7, null, true), acceptedRow(4, null, true)],
+              { total: 3 },
+            ),
+      );
+      const { onOpenJob } = renderPage();
+      await screen.findByText('2 of 3');
+
+      fireEvent.keyDown(document.body, { key: 'h' });
+      hidden = true;
+      await waitFor(() =>
+        expect(api.setJobDecision).toHaveBeenCalledWith('job_7', { status: 'hidden' }),
+      );
+      await waitFor(() => expect(api.listJobs).toHaveBeenCalledTimes(2));
+
+      // The page still walks the result set it came from.
+      fireEvent.keyDown(document.body, { key: 'j' });
+
+      expect(onOpenJob).toHaveBeenCalledWith('job_4');
+      expect(screen.getByRole('button', { name: 'Next job' })).toHaveProperty('disabled', false);
+      expect(screen.getByText('2 of 3')).toBeDefined();
+    });
+
     it('renders no score section when the active score attempt failed', async () => {
       vi.mocked(api.getJob).mockResolvedValue(
         payload({
@@ -589,6 +683,46 @@ describe('JobDetailPage', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Back to list' }));
 
       expect(onBack).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('return target', () => {
+    it('records the row to focus when going back to the list', async () => {
+      const { onBack } = renderPage();
+      await screen.findByRole('heading', { name: 'Senior Frontend Engineer' });
+
+      fireEvent.keyDown(document.body, { key: 'Escape' });
+
+      expect(onBack).toHaveBeenCalled();
+      expect(jobsListSession.returnFocusJobId).toBe('job_7');
+    });
+
+    it('records the row to focus when opening the next job', async () => {
+      vi.mocked(api.listJobs).mockResolvedValue(
+        listPage(
+          [acceptedRow(1, null, true), acceptedRow(7, null, true), acceptedRow(4, null, true)],
+          { total: 3 },
+        ),
+      );
+      const { onOpenJob } = renderPage();
+      await screen.findByRole('heading', { name: 'Senior Frontend Engineer' });
+      await screen.findByText('2 of 3');
+
+      fireEvent.keyDown(document.body, { key: 'j' });
+
+      expect(onOpenJob).toHaveBeenCalledWith('job_4');
+      expect(jobsListSession.returnFocusJobId).toBe('job_4');
+    });
+
+    it('clears the target when the page is left by another route', async () => {
+      const { unmount } = renderPage();
+      await screen.findByRole('heading', { name: 'Senior Frontend Engineer' });
+
+      unmount();
+
+      // Leaving through the verdict section's link to /filters must not make
+      // the next unrelated visit to /jobs focus a row the user did not just leave.
+      expect(jobsListSession.returnFocusJobId).toBeNull();
     });
   });
 });

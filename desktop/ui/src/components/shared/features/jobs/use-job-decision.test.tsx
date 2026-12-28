@@ -10,7 +10,16 @@ import { acceptedRow, jobPayload, jobRow, listPage } from './job-test-fixtures';
 import { withSearchDefaults } from './jobs-search-schema';
 import type { GetJobResponse, ListJobsResponse } from '@/lib/types';
 
-vi.mock('@/components/ui/toast', () => ({ toast: { add: vi.fn(), close: vi.fn() } }));
+const { toastSeq } = vi.hoisted(() => ({ toastSeq: { n: 0 } }));
+
+vi.mock('@/components/ui/toast', () => ({
+  toast: {
+    // The real manager returns the toast's id, which is what the pending-undo
+    // map is keyed by.
+    add: vi.fn(() => `toast-${++toastSeq.n}`),
+    close: vi.fn(),
+  },
+}));
 vi.mock('@/lib/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/api')>();
   return {
@@ -564,6 +573,99 @@ describe('useJobDecision', () => {
       });
 
       expect(lastToast()['timeout']).toBe(10_000);
+    });
+
+    describe('two overlapping hides', () => {
+      function overlapping() {
+        const harness = makeHarness();
+        harness.queryClient.setQueryData(
+          ['jobs', DEFAULT_SEARCH],
+          listPage([acceptedRow(1, 'saved', true), acceptedRow(7, 'applied', true)], { total: 2 }),
+        );
+        const { result } = renderHook(() => useJobDecision(), { wrapper: harness.wrapper });
+        return { result };
+      }
+
+      function toasts(): readonly Record<string, unknown>[] {
+        return vi.mocked(toast.add).mock.calls.map((call) => call[0] as Record<string, unknown>);
+      }
+
+      it('restores each job from its own toast', async () => {
+        const { result } = overlapping();
+
+        await act(async () => {
+          await result.current.setStatus('job_1', 'hidden');
+        });
+        await act(async () => {
+          await result.current.setStatus('job_7', 'hidden');
+        });
+
+        const raised = toasts();
+        expect(raised).toHaveLength(2);
+        expect(result.current.canUndo).toBe(true);
+
+        vi.mocked(api.setJobDecision).mockClear();
+        const first = raised[0]?.['actionProps'] as { onClick?: () => void };
+        await act(async () => {
+          first.onClick?.();
+        });
+        await waitFor(() => expect(api.setJobDecision).toHaveBeenCalled());
+        expect(api.setJobDecision).toHaveBeenCalledWith('job_1', { status: 'saved' });
+
+        vi.mocked(api.setJobDecision).mockClear();
+        const second = raised[1]?.['actionProps'] as { onClick?: () => void };
+        await act(async () => {
+          second.onClick?.();
+        });
+        await waitFor(() => expect(api.setJobDecision).toHaveBeenCalled());
+        expect(api.setJobDecision).toHaveBeenCalledWith('job_7', { status: 'applied' });
+      });
+
+      it('keeps the second undo alive when the first toast expires', async () => {
+        const { result } = overlapping();
+
+        await act(async () => {
+          await result.current.setStatus('job_1', 'hidden');
+        });
+        await act(async () => {
+          await result.current.setStatus('job_7', 'hidden');
+        });
+
+        const raised = toasts();
+        const firstRemove = raised[0]?.['onRemove'] as (() => void) | undefined;
+        act(() => {
+          firstRemove?.();
+        });
+
+        expect(result.current.canUndo).toBe(true);
+
+        vi.mocked(api.setJobDecision).mockClear();
+        const second = raised[1]?.['actionProps'] as { onClick?: () => void };
+        await act(async () => {
+          second.onClick?.();
+        });
+        await waitFor(() => expect(api.setJobDecision).toHaveBeenCalled());
+        expect(api.setJobDecision).toHaveBeenCalledWith('job_7', { status: 'applied' });
+      });
+
+      it('reports no undo left once both toasts are gone', async () => {
+        const { result } = overlapping();
+
+        await act(async () => {
+          await result.current.setStatus('job_1', 'hidden');
+        });
+        await act(async () => {
+          await result.current.setStatus('job_7', 'hidden');
+        });
+
+        const raised = toasts();
+        act(() => {
+          (raised[0]?.['onRemove'] as (() => void) | undefined)?.();
+          (raised[1]?.['onRemove'] as (() => void) | undefined)?.();
+        });
+
+        expect(result.current.canUndo).toBe(false);
+      });
     });
   });
 });

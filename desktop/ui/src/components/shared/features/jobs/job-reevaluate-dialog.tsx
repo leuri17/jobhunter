@@ -59,8 +59,12 @@ export function describeReevaluatePlan(
     scoringLine = `Sends ${plural(requests, 'scoring request')} to ${plan.jobScoring.model} (reasoning effort: ${plan.jobScoring.reasoningEffort})`;
   } else if (filterOutcome === 'accepted') {
     scoringLine = 'No scoring request — the score is current';
-  } else {
+  } else if (filterOutcome === 'rejected') {
     scoringLine = 'No scoring request — the job is not accepted by the filters';
+  } else if (filterOutcome === 'error') {
+    scoringLine = 'No scoring request — the last filter run failed';
+  } else {
+    scoringLine = 'No scoring request — the job has not been filtered yet';
   }
 
   return { sendsAiRequest, filtersLine, scoringLine };

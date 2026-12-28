@@ -90,6 +90,14 @@ describe('JobNotesSection', () => {
     expect(screen.getByText(`Saved ${formatRelativeAge(THREE_DAYS_AGO)}`)).toBeDefined();
   });
 
+  it('shows no saved line for a job that was triaged but never noted', () => {
+    // `decision.updatedAt` moves on every decision write, so a job with no note
+    // must not claim its note was just saved.
+    renderNotes({ note: null, updatedAt: THREE_DAYS_AGO });
+
+    expect(screen.queryByText(/^Saved /)).toBeNull();
+  });
+
   it('shows no saved line when the job has never been written to', () => {
     renderNotes({ note: null, updatedAt: null });
 

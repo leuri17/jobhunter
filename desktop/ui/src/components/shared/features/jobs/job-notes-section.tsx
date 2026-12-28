@@ -55,7 +55,7 @@ export function JobNotesSection({ note, updatedAt, pending, onSave }: JobNotesSe
         >
           Discard
         </Button>
-        {updatedAt !== null && (
+        {note !== null && updatedAt !== null && (
           <p className="text-xs text-muted-foreground">{`Saved ${formatRelativeAge(updatedAt)}`}</p>
         )}
       </div>

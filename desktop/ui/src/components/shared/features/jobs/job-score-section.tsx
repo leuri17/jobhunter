@@ -25,22 +25,25 @@ function LabelledList({
   );
 }
 
+/** A current, successful score exists — the only case the section renders for. */
+export function hasCurrentScore(score: GetJobResponse['currentScore']): boolean {
+  return score.success && score.overallScore !== null;
+}
+
 /**
  * The score layer. It exists only when a current score does: a missing score is
  * a normal state, so the section is absent rather than empty.
  */
 export function JobScoreSection({ score }: JobScoreSectionProps) {
-  if (!score.success || score.overallScore === null) return null;
+  const overallScore = score.overallScore;
+  if (!score.success || overallScore === null) return null;
 
   return (
     <section className="flex flex-col gap-4">
       <h2 className="text-lg font-semibold">Score</h2>
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <ScoreBadge
-          value={score.overallScore}
-          display={score.displayScore ?? String(score.overallScore)}
-        />
+        <ScoreBadge value={overallScore} display={score.displayScore ?? String(overallScore)} />
         {score.recommendationSummary !== null && (
           <p className="text-sm">{score.recommendationSummary}</p>
         )}

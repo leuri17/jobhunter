@@ -250,6 +250,34 @@ describe('JobReevaluateDialog', () => {
     ).toBeDefined();
   });
 
+  it('says the job has not been filtered yet when it never was', async () => {
+    vi.mocked(api.reevaluateJobs).mockResolvedValue({
+      schemaVersion: 1,
+      plan: plan({ filtersToReevaluate: [FILTER_ENTRY] }),
+    });
+    renderDialog(null);
+
+    fireEvent.click(reevaluate());
+
+    expect(
+      await screen.findByText('No scoring request — the job has not been filtered yet'),
+    ).toBeDefined();
+  });
+
+  it('says the last filter run failed when it did', async () => {
+    vi.mocked(api.reevaluateJobs).mockResolvedValue({
+      schemaVersion: 1,
+      plan: plan({ filtersToReevaluate: [FILTER_ENTRY] }),
+    });
+    renderDialog('error');
+
+    fireEvent.click(reevaluate());
+
+    expect(
+      await screen.findByText('No scoring request — the last filter run failed'),
+    ).toBeDefined();
+  });
+
   it('sends nothing when the dialog is cancelled', async () => {
     vi.mocked(api.reevaluateJobs).mockResolvedValue({
       schemaVersion: 1,
