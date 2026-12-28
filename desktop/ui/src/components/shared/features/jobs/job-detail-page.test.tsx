@@ -418,6 +418,46 @@ describe('JobDetailPage', () => {
       ]);
     });
 
+    it('keeps the spec reading order unbroken by putting Notes after the score', async () => {
+      vi.mocked(api.getJob).mockResolvedValue(
+        payload({
+          currentScore: {
+            ...payload().currentScore,
+            overallScore: 82,
+            displayScore: '82.0',
+            success: true,
+            hasHistory: true,
+          },
+        }),
+      );
+      vi.mocked(api.getJobHistory).mockResolvedValue(
+        historyPayload([], [scoreHistoryRow({ id: 2, active: true }), scoreHistoryRow({ id: 1 })]),
+      );
+      renderPage();
+      await screen.findByRole('heading', { name: 'Score' });
+      await screen.findByRole('button', { name: 'History' });
+
+      assertOrder([
+        screen.getByRole('heading', { name: 'Filter verdict' }),
+        screen.getByRole('heading', { name: 'Description' }),
+        screen.getByRole('heading', { name: 'Score' }),
+        screen.getByRole('heading', { name: 'Notes' }),
+        screen.getByRole('button', { name: 'History' }),
+      ]);
+    });
+
+    it('renders the section dividers without the settings inset', async () => {
+      renderPage();
+      await screen.findByRole('heading', { name: 'Senior Frontend Engineer' });
+
+      const dividers = document.querySelectorAll('[data-slot="section-divider"]');
+      expect(dividers.length).toBeGreaterThan(0);
+      for (const divider of dividers) {
+        expect(divider.className).toContain('px-0');
+        expect(divider.className).not.toContain('px-4');
+      }
+    });
+
     it('renders no score section when the job has no score', async () => {
       renderPage();
       await screen.findByRole('heading', { name: 'Senior Frontend Engineer' });

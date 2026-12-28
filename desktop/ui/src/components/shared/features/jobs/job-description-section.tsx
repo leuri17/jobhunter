@@ -1,9 +1,14 @@
 import { useMemo, useState } from 'react';
+import { ExternalLinkIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { toast } from '@/components/ui/toast';
+import { openExternal } from '@/lib/open-external';
 import { splitDescriptionBlocks } from './description-block';
 
 export interface JobDescriptionSectionProps {
   readonly text: string | null;
+  /** The way out when nothing was extracted — the job can still be read on LinkedIn. */
+  readonly linkedinUrl: string;
 }
 
 /**
@@ -14,7 +19,7 @@ export interface JobDescriptionSectionProps {
  * bullets, common posting headings, sentence grouping — and the `Plain text`
  * toggle shows the unsplit string, which is what proves nothing was invented.
  */
-export function JobDescriptionSection({ text }: JobDescriptionSectionProps) {
+export function JobDescriptionSection({ text, linkedinUrl }: JobDescriptionSectionProps) {
   const [plain, setPlain] = useState(false);
   const blocks = useMemo(() => (text === null ? [] : splitDescriptionBlocks(text)), [text]);
 
@@ -23,6 +28,18 @@ export function JobDescriptionSection({ text }: JobDescriptionSectionProps) {
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">Description</h2>
         <p className="text-sm text-muted-foreground">No description was extracted for this job.</p>
+        <div>
+          <Button
+            onClick={() => {
+              void openExternal(linkedinUrl).catch(() => {
+                toast.add({ type: 'error', title: "Couldn't open the job on LinkedIn." });
+              });
+            }}
+          >
+            <ExternalLinkIcon data-icon="inline-start" aria-hidden />
+            Open on LinkedIn
+          </Button>
+        </div>
       </section>
     );
   }

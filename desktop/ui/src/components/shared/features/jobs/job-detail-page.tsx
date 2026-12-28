@@ -237,6 +237,16 @@ export function JobDetailPage({ jobId, search, onOpenJob, onBack }: JobDetailPag
         />
       </div>
 
+      <SectionDivider className="px-0" />
+      <JobVerdictSection filter={payload.currentFilter} />
+
+      <SectionDivider className="px-0" />
+      <JobDescriptionSection text={payload.description} linkedinUrl={payload.linkedinUrl} />
+
+      <SectionDivider className="px-0" />
+      <JobScoreSection score={payload.currentScore} />
+
+      <SectionDivider className="px-0" />
       <JobNotesSection
         note={payload.decision.note}
         updatedAt={payload.decision.updatedAt}
@@ -244,16 +254,7 @@ export function JobDetailPage({ jobId, search, onOpenJob, onBack }: JobDetailPag
         onSave={saveNote}
       />
 
-      <SectionDivider />
-      <JobVerdictSection filter={payload.currentFilter} />
-
-      <SectionDivider />
-      <JobDescriptionSection text={payload.description} />
-
-      <SectionDivider />
-      <JobScoreSection score={payload.currentScore} />
-
-      <SectionDivider />
+      <SectionDivider className="px-0" />
       <JobHistorySection history={history.data} />
       <JobModelUsageSection score={payload.currentScore} history={history.data} />
       <JobRawPayloadSection payload={payload} />
