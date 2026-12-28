@@ -17,7 +17,10 @@ graceful shutdown).
   (maps a run's terminal status — `done` / `failed` / `cancelled` — to an
   OS notification via `tauri_plugin_notification`). Registers
   `tauri_plugin_single_instance` so a second launch refocuses the existing
-  `main` window instead of racing for the sidecar port.
+  `main` window instead of racing for the sidecar port, and
+  `tauri_plugin_opener` so the webview can hand a URL to the OS browser — the
+  capability scopes it to `https://www.linkedin.com/**`, and a plain browser
+  build falls back to `window.open`.
 - `sidecar.rs` — the sidecar supervisor. `spawn_sidecar` launches
   `npx tsx <entry>` with `JOBHUNTER_SIDECAR_PORT=0` (OS-assigned port), the
   secrets bridge endpoint from `BridgeInfo`

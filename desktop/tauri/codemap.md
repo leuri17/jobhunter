@@ -16,6 +16,9 @@ by `keyring` v4).
     - `tauri = "2"` — core framework, WebView host, IPC runtime.
     - `tauri-plugin-single-instance = "2"` — enforces a single app instance and forwards launch args.
     - `tauri-plugin-notification = "2"` — native OS notifications.
+    - `tauri-plugin-opener = "2"` — hands a URL to the OS browser. The capability
+      grants only `opener:allow-open-url` scoped to `https://www.linkedin.com/**`,
+      so the webview can open a job posting and nothing else.
     - `serde` / `serde_json` — Tauri command/event payload (de)serialization.
     - `tokio` (features: `process`, `io-util`, `macros`, `rt-multi-thread`) — async runtime for spawning and piping stdio of the Node sidecar.
     - `once_cell` — global/lazy initialization (e.g., sidecar handle).
