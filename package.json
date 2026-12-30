@@ -24,7 +24,7 @@
   "dependencies": {
     "better-sqlite3": "13.2.0",
     "drizzle-orm": "0.45.4",
-    "openai": "7.80.0",
+    "openai": "7.82.1",
     "pdf-parse": "2.4.5",
     "pino": "10.4.0",
     "playwright": "1.66.1",
@@ -38,12 +38,12 @@
     "drizzle-kit": "0.31.11",
     "eslint": "10.17.0",
     "eslint-config-prettier": "10.2.0",
-    "globals": "17.15.0",
+    "globals": "17.15.1",
     "linkedom": "0.18.15",
     "prettier": "3.10.3",
     "tsx": "4.23.16",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.76.0",
+    "typescript-eslint": "8.77.0",
     "vitest": "4.1.11"
   }
 }
